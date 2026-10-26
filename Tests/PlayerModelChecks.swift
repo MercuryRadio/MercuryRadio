@@ -1,0 +1,286 @@
+import Foundation
+import Combine
+
+@MainActor
+private final class TestAudio: AudioPlayback {
+    var volume = 0.5
+    var canResume = false
+    var onProgress: ((Double, Double, Bool) -> Void)?
+    var onEnd: (() -> Void)?
+    var onFailure: ((String) -> Void)?
+    var started: [URL] = []
+    var startPositions: [Double] = []
+    var playCount = 0
+    var clearCount = 0
+    func start(_ url: URL) { started.append(url); canResume = true; onProgress?(0, 180, true) }
+    func start(_ url: URL, at position: Double) { startPositions.append(position); start(url) }
+    func play() { playCount += 1; onProgress?(12, 180, true) }
+    func pause() { onProgress?(12, 180, false) }
+    func clear() { clearCount += 1; canResume = false; onProgress?(0, 0, false) }
+}
+
+@main
+struct PlayerModelChecks {
+    @MainActor static func main() async throws {
+        let test = RadioAssertions()
+        let api = RadioTestAPI()
+        let session = RadioSession(pandora: api)
+        let audio = TestAudio()
+        let suite = "Mercury.PlayerChecks.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(Double.nan, forKey: "pandoraVolume")
+        let model = PlayerModel(session: session, audio: audio, defaults: defaults)
+        try test.check(model.title == "Welcome to Mercury Radio" && !model.connected, "Initial presentation is unchanged")
+        try test.check(model.volume == 0.5 && audio.volume == 0.5, "Invalid saved volume falls back to the default")
+        model.play()
+        try test.check(model.loginFocusRequest == 1 && audio.started.isEmpty, "Play when signed out focuses login")
+        var connections: [Bool] = []
+        let observer = model.$connected.dropFirst().sink { connections.append($0) }
+        defer { observer.cancel() }
+        // Authenticate the service directly: this test never invokes credential storage.
+        session.signIn(email: "fixture", password: "fixture")
+        try await test.wait("model login", until: { !model.isLoggingIn })
+        try test.check(model.connected && model.title == "Choose a Pandora station" && model.stations.count == 2, "Service state reaches the UI")
+        model.selectStation(token: "one")
+        try await test.wait("model playback", until: { model.isPlaying })
+        try test.check(model.title == "Song 1" && model.artist == "Artist" && model.album == "Album" && model.artworkURL != nil, "Track presentation includes all metadata")
+        try test.check(model.stationToken == "one" && model.station == "First" && model.canRate && audio.started.count == 1, "Selection starts audio through the adapter")
+        try test.check(model.playbackHistory.isEmpty, "Selected or buffering tracks are not yet song history")
+        try test.check(model.songInfoEntries.count == 1 && model.songInfoEntries[0].id == model.currentPlaybackID, "Song Info includes the current song before its first playback progress event")
+        api.songMetadata = PandoraSongInfo(lyrics: "Fixture complete lyrics", biography: "Fixture complete biography")
+        let metadata = try await model.songInfo(for: model.songInfoEntries[0].track)
+        try test.check(metadata.lyrics == "Fixture complete lyrics" && audio.started.count == 1 && api.playlistCalls.count == 1, "Inspecting song metadata neither starts audio nor fetches another playlist")
+        api.songMetadataFailure = PandoraError.api(1001)
+        do { _ = try await model.songInfo(for: model.songInfoEntries[0].track) } catch { }
+        try test.check(model.connected && model.error == nil && model.title == "Song 1", "Song Info errors stay outside playback alerts and session expiry")
+        api.songMetadataFailure = nil
+        audio.onProgress?(32, 180, true)
+        try test.check(model.playbackHistory.count == 1 && model.playbackHistory[0].track.title == "Song 1" && model.playbackHistory[0].station == "First", "Advancing audio records song metadata and its station")
+        try test.check(model.elapsed == 32 && model.duration == 180, "Audio progress reaches the UI")
+        model.pause()
+        try test.check(!model.isPlaying, "Pause updates controls immediately")
+        model.play()
+        try test.check(model.isPlaying && audio.playCount == 1 && audio.started.count == 1, "Resume uses the current audio item without fetching a new track")
+        audio.onProgress?(48, 180, true)
+        try test.check(model.playbackHistory.count == 1, "Resume and repeated progress do not duplicate history")
+        try test.check(model.songInfoEntries.count == 1, "A current song is not duplicated when it enters confirmed playback history")
+        audio.onEnd?()
+        try await test.wait("end of track", until: { audio.started.count == 2 })
+        try test.check(model.title == "Song 2" && api.playlistCalls.count == 1, "Audio completion advances through the service queue")
+        model.rateCurrentTrack(positive: true)
+        try await test.wait("model feedback", until: { !model.isRating })
+        try test.check(model.liked && model.canRate, "Feedback state updates UI controls")
+        model.rateCurrentTrack(positive: true)
+        try await test.wait("model undo feedback", until: { !model.isRating })
+        try test.check(!model.liked && !model.disliked && model.currentTrack?.rating == 0
+                       && model.songInfoEntries.last?.rating == RadioSession.SongRating.none, "Undo reaches current controls and Song Info before history has recorded the current song")
+        try test.check(connections == [true], "Routine state updates do not re-publish connection and re-dock windows")
+        audio.onFailure?("Fixture playback error")
+        try test.check(!model.isPlaying && model.error == "Fixture playback error", "Audio errors reach the existing alert state")
+        try test.check(model.playbackHistory.count == 1, "A stream that fails before advancing is absent from history")
+        model.setVolume(2)
+        try test.check(model.volume == 1 && audio.volume == 1 && defaults.double(forKey: "pandoraVolume") == 1, "Volume clamps and persists using the existing preference key")
+        model.setVolume(.nan)
+        try test.check(model.volume == 1, "Nonfinite volume is ignored")
+        model.setVolume(-1)
+        try test.check(model.volume == 0 && audio.volume == 0, "Volume clamps at zero")
+        api.playlistFailure = PandoraError.api(1001)
+        model.next()
+        try await test.wait("model expiry", until: { !model.connected })
+        try test.check(model.title == "Sign in to Pandora" && model.artist == "PANDORA" && model.album.isEmpty && model.artworkURL == nil, "Expiry clears track presentation")
+        try test.check(model.stations.isEmpty && model.stationToken == nil && !model.isPlaying && !model.canRate && !model.liked, "Expiry clears controls and stops audio")
+        try test.check(model.loginFocusRequest == 2 && connections == [true, false], "Expiry requests login and publishes one disconnect")
+        try test.check(model.playbackHistory.isEmpty, "Session expiry clears song history from the UI")
+        api.playlistFailure = nil
+        session.signIn(email: "fixture", password: "fixture")
+        try await test.wait("station editing model login", until: { model.connected })
+        model.selectStation(token: "one")
+        try await test.wait("station editing model playback", until: { model.currentTrack != nil })
+        try await model.renameStation(token: "one", name: "Renamed station")
+        try test.check(model.station == "Renamed station" && model.currentTrack != nil, "Station rename reaches the visual client without interrupting its track")
+        try await model.deleteStation(token: "one")
+        try test.check(model.title == "Choose a Pandora station" && model.album.isEmpty && model.artworkURL == nil
+            && model.currentTrack == nil && model.stationToken == nil && !model.isPlaying,
+            "Removing the active station clears artwork and playback controls in the visual client")
+        let storageDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("Mercury.HistoryChecks.\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: storageDirectory) }
+        let fileStore = FilePlaybackHistoryStore(directory: storageDirectory)
+        let archiveEntry = RadioSession.PlaybackEntry(id: UUID(), track: api.tracks("two")[0], station: "Second", stationToken: "two",
+                                                    playedAt: Date(timeIntervalSince1970: 1700000000), rating: .up)
+        try fileStore.save([archiveEntry], account: "history-account@example.com")
+        let reopenedStore = FilePlaybackHistoryStore(directory: storageDirectory)
+        try test.check(try reopenedStore.load(account: "history-account@example.com") == [archiveEntry], "A new filesystem adapter restores history and feedback metadata from disk")
+        try test.check(try reopenedStore.load(account: "another-account").isEmpty, "Saved history is isolated by Pandora account")
+        let files = try FileManager.default.contentsOfDirectory(at: storageDirectory, includingPropertiesForKeys: nil)
+        let archiveFile = files[0]
+        let archiveText = try String(contentsOf: archiveFile, encoding: .utf8)
+        try test.check(!archiveFile.lastPathComponent.contains("history-account") && !archiveText.contains("audio.example.com")
+            && !archiveText.contains("password") && !archiveText.contains("userAuthToken"), "History archives omit account names, stream URLs, passwords, and login tokens")
+        let filePermissions = try FileManager.default.attributesOfItem(atPath: archiveFile.path)[.posixPermissions] as? NSNumber
+        let directoryPermissions = try FileManager.default.attributesOfItem(atPath: storageDirectory.path)[.posixPermissions] as? NSNumber
+        try test.check(filePermissions?.intValue == 0o600 && directoryPermissions?.intValue == 0o700, "Saved history files and their directory are private to the user")
+        try fileStore.save([archiveEntry, archiveEntry], account: "history-account@example.com")
+        try test.check(try fileStore.load(account: "history-account@example.com").count == 1, "Duplicate archive identities cannot duplicate history rows")
+        try Data("invalid archive".utf8).write(to: archiveFile)
+        do { _ = try fileStore.load(account: "history-account@example.com"); try test.check(false, "Reject corrupt history") } catch is DecodingError {}
+        try Data(repeating: 32, count: 4 * 1024 * 1024 + 1).write(to: archiveFile)
+        do { _ = try fileStore.load(account: "history-account@example.com"); try test.check(false, "Reject oversized history") } catch is CocoaError {}
+        let uiHistory = MemoryPlaybackHistoryStore()
+        uiHistory.accounts["history-ui"] = [archiveEntry]
+        let uiAPI = RadioTestAPI()
+        let uiSession = RadioSession(pandora: uiAPI, historyStore: uiHistory)
+        let uiAudio = TestAudio()
+        let historyModel = PlayerModel(session: uiSession, audio: uiAudio, defaults: defaults)
+        uiSession.signIn(email: "history-ui", password: "fixture")
+        try await test.wait("history visual login", until: { historyModel.connected })
+        try test.check(historyModel.songInfoEntries == [archiveEntry] && historyModel.canRateHistoryEntry(archiveEntry) && uiAudio.started.isEmpty,
+            "The visual client exposes restored entries and enables feedback without playing an old audio URL")
+        try await historyModel.rateHistoryEntry(id: archiveEntry.id, positive: false)
+        try test.check(historyModel.playbackHistory[0].rating == .down && uiAPI.ratings.last?.1 == "two"
+            && historyModel.ratingHistoryID == nil && uiAudio.started.isEmpty,
+            "Historical rating results update Song Info without starting audio")
+        let resumeStore = MemoryPlaybackStateStore()
+        let resumeHistory = MemoryPlaybackHistoryStore()
+        let resumeAPI = RadioTestAPI()
+        let resumeSession = RadioSession(pandora: resumeAPI, historyStore: resumeHistory, playbackStore: resumeStore)
+        let resumeAudio = TestAudio()
+        let resumeModel = PlayerModel(session: resumeSession, audio: resumeAudio, defaults: defaults)
+        resumeSession.signIn(email: "resume-account", password: "fixture")
+        try await test.wait("initial resume login", until: { resumeModel.connected })
+        resumeModel.selectStation(token: "two")
+        try await test.wait("initial resume song", until: { resumeModel.isPlaying })
+        resumeAudio.onProgress?(72, 180, true)
+        resumeSession.savePlaybackState()
+        let interruptedID = resumeModel.currentPlaybackID
+        try test.check(resumeStore.accounts["resume-account"]?.position == 72, "Playback checkpoints remember the interrupted position")
+        try test.check(resumeStore.accounts["resume-account"]?.queue.count == 1, "Playback checkpoints include unplayed queue entries")
+        let restartedAPI = RadioTestAPI()
+        let restartedSession = RadioSession(pandora: restartedAPI, historyStore: resumeHistory, playbackStore: resumeStore)
+        let restartedAudio = TestAudio()
+        let restartedModel = PlayerModel(session: restartedSession, audio: restartedAudio, defaults: defaults)
+        restartedSession.signIn(email: "resume-account", password: "fixture")
+        try await test.wait("autoplay resumed song", until: { restartedModel.isPlaying })
+        try test.check(restartedModel.stationToken == "two" && restartedModel.currentPlaybackID == interruptedID
+                       && restartedAPI.playlistCalls.isEmpty && restartedAudio.startPositions == [72],
+                       "Autoplay restores the last station and same song at its saved position without a new playlist")
+        restartedAudio.onProgress?(73, 180, true)
+        try test.check(restartedModel.playbackHistory.count == 1, "Continuing the same playback occurrence does not duplicate saved history")
+        restartedAudio.onEnd?()
+        try await test.wait("restored queue", until: { restartedAudio.started.count == 2 })
+        try test.check(restartedModel.title == "Song 2" && restartedAudio.startPositions.last == 0 && restartedAPI.playlistCalls.isEmpty,
+                       "A resumed song advances into its restored queue with the next song starting at zero")
+        defaults.set(false, forKey: "autoplayLastStation")
+        let manualAPI = RadioTestAPI()
+        let manualSession = RadioSession(pandora: manualAPI, playbackStore: resumeStore)
+        let manualAudio = TestAudio()
+        let manualModel = PlayerModel(session: manualSession, audio: manualAudio, defaults: defaults)
+        manualSession.signIn(email: "resume-account", password: "fixture")
+        try await test.wait("manual resume login", until: { manualModel.connected })
+        try await Task.sleep(for: .milliseconds(10))
+        try test.check(manualAudio.started.isEmpty && manualModel.stationToken == nil, "Disabling autoplay leaves playback stopped after login")
+        manualModel.selectStation(token: "two")
+        try test.check(manualAudio.started.count == 1 && manualAPI.playlistCalls.isEmpty && manualModel.title == "Song 2",
+                       "Manually selecting the saved station still restores its interrupted song")
+        // Simulate the cached audio URL being rejected before playback advances.
+        manualAudio.onFailure?("expired stream")
+        try await test.wait("expired resume fallback", until: { manualAPI.playlistCalls.count == 1 && manualAudio.started.count == 2 })
+        try test.check(manualModel.error == nil && manualModel.stationToken == "two", "An unusable saved stream retries the same station with a fresh playlist")
+        manualAudio.onFailure?("fresh stream also failed")
+        try test.check(manualModel.error == "fresh stream also failed" && manualAPI.playlistCalls.count == 1,
+                       "Fresh-stream failure is reported instead of retrying forever")
+        defaults.set(true, forKey: "autoplayLastStation")
+        let otherAPI = RadioTestAPI()
+        let otherSession = RadioSession(pandora: otherAPI, playbackStore: resumeStore)
+        let otherAudio = TestAudio()
+        let otherModel = PlayerModel(session: otherSession, audio: otherAudio, defaults: defaults)
+        otherSession.signIn(email: "different-account", password: "fixture")
+        try await test.wait("other resume account", until: { otherModel.connected })
+        try await Task.sleep(for: .milliseconds(10))
+        try test.check(otherAudio.started.isEmpty, "A different account cannot autoplay another account’s saved song")
+        let resumeDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("Mercury.ResumeChecks.\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: resumeDirectory) }
+        let diskResume = FilePlaybackStateStore(directory: resumeDirectory)
+        let checkpoint = resumeStore.accounts["resume-account"]!
+        try diskResume.save(checkpoint, account: "resume-account")
+        try test.check(try FilePlaybackStateStore(directory: resumeDirectory).load(account: "resume-account") == checkpoint,
+                       "A new playback-state adapter restores the complete checkpoint from disk")
+        try test.check(try diskResume.load(account: "other-account") == nil, "Playback-state files are scoped to the authenticated account")
+        let resumeFile = try FileManager.default.contentsOfDirectory(at: resumeDirectory, includingPropertiesForKeys: nil)[0]
+        let resumePermissions = try FileManager.default.attributesOfItem(atPath: resumeFile.path)[.posixPermissions] as? NSNumber
+        let resumeDirectoryPermissions = try FileManager.default.attributesOfItem(atPath: resumeDirectory.path)[.posixPermissions] as? NSNumber
+        try test.check(resumePermissions?.intValue == 0o600 && resumeDirectoryPermissions?.intValue == 0o700,
+                       "Cached stream URLs are kept in private playback-state files")
+        let resumeText = try String(contentsOf: resumeFile, encoding: .utf8)
+        try test.check(resumeText.contains("audio.example.com") && !resumeText.contains("password") && !resumeText.contains("userAuthToken"),
+                       "Only the separate resume cache contains stream URLs; it stores no login credentials")
+        try diskResume.save(nil, account: "resume-account")
+        try test.check(try diskResume.load(account: "resume-account") == nil, "Clearing playback state removes its cached URLs")
+        try diskResume.save(checkpoint, account: "resume-account")
+        try Data("bad checkpoint".utf8).write(to: resumeFile)
+        do { _ = try diskResume.load(account: "resume-account"); try test.check(false, "Reject corrupt playback state") } catch is DecodingError {}
+        try Data(repeating: 32, count: 512 * 1024 + 1).write(to: resumeFile)
+        do { _ = try diskResume.load(account: "resume-account"); try test.check(false, "Reject oversized playback state") } catch is CocoaError {}
+        // Termination pauses through the adapter to capture the latest native clock.
+        let clearsBeforeQuit = manualAudio.clearCount
+        let volumeBeforeQuit = manualAudio.volume
+        manualModel.prepareForTermination()
+        try test.check(manualAudio.clearCount == clearsBeforeQuit + 1 && !manualAudio.canResume
+                       && manualAudio.volume == volumeBeforeQuit && !manualModel.isPlaying,
+                       "Quit releases the audio item without changing the app volume")
+        try test.check(resumeStore.accounts["resume-account"]?.position == 12,
+                       "Quit captures the final audio position rather than an older periodic checkpoint")
+        try test.check(resumeStore.accounts["resume-account"]?.shouldAutoplay == true,
+                       "The shutdown pause preserves playing intent for the next launch")
+        manualModel.play()
+        manualModel.pause()
+        try test.check(resumeStore.accounts["resume-account"]?.shouldAutoplay == false,
+                       "An explicit Pause immediately saves stopped playback intent")
+        manualModel.prepareForTermination()
+        try test.check(resumeStore.accounts["resume-account"]?.shouldAutoplay == false,
+                       "Quitting after Pause keeps stopped intent")
+        try diskResume.save(resumeStore.accounts["resume-account"], account: "resume-account")
+        try test.check(try FilePlaybackStateStore(directory: resumeDirectory).load(account: "resume-account")?.shouldAutoplay == false,
+                       "Paused intent survives a fresh disk-store instance")
+        let pausedAPI = RadioTestAPI()
+        let pausedSession = RadioSession(pandora: pausedAPI, playbackStore: resumeStore)
+        let pausedAudio = TestAudio()
+        let pausedModel = PlayerModel(session: pausedSession, audio: pausedAudio, defaults: defaults)
+        pausedSession.signIn(email: "resume-account", password: "fixture")
+        try await test.wait("restore stopped station", until: { pausedModel.stationToken == "two" })
+        try test.check(!pausedModel.isPlaying && pausedAudio.started.isEmpty && pausedAPI.playlistCalls.isEmpty
+                       && pausedModel.currentTrack != nil && pausedModel.elapsed == 12 && pausedModel.duration == 180,
+                       "Relaunch restores the paused station and position without starting audio or fetching a playlist")
+        pausedModel.play()
+        try test.check(pausedAudio.startPositions == [12] && pausedModel.isPlaying
+                       && resumeStore.accounts["resume-account"]?.shouldAutoplay == true,
+                       "Explicit Play resumes the held song and restores playing intent")
+        // Buffering/clock callbacks describe audio state, not a user's Pause command.
+        pausedAudio.onProgress?(13, 180, false)
+        pausedModel.prepareForTermination()
+        try test.check(resumeStore.accounts["resume-account"]?.shouldAutoplay == true,
+                       "Buffering and shutdown clock callbacks cannot turn playing intent into a manual pause")
+        pausedAudio.canResume = false
+        pausedModel.pause()
+        try test.check(resumeStore.accounts["resume-account"]?.shouldAutoplay == false,
+                       "Pause intent is saved even before audio can provide a resumable progress clock")
+        manualSession.signOut()
+        try test.check(resumeStore.accounts["resume-account"] == nil, "Explicit sign-out removes the account’s resume cache")
+        let quittingAPI = RadioTestAPI()
+        let quittingSession = RadioSession(pandora: quittingAPI)
+        let quittingAudio = TestAudio()
+        let quitting = PlayerModel(session: quittingSession, audio: quittingAudio, defaults: defaults)
+        quittingSession.signIn(email: "quitting", password: "fixture")
+        try await test.wait("quit request login", until: { quitting.connected })
+        quittingAPI.delayPlaylist = true
+        quitting.selectStation(token: "one")
+        try await test.wait("quit request in flight", until: { quittingAPI.pendingPlaylist != nil })
+        let lateQuitReply = quittingAPI.pendingPlaylist!; quittingAPI.pendingPlaylist = nil
+        quitting.prepareForTermination()
+        lateQuitReply.resume(returning: quittingAPI.tracks("one"))
+        try await Task.sleep(for: .milliseconds(20))
+        try test.check(quittingAudio.started.isEmpty && !quittingAudio.canResume,
+                       "A playlist completing after shutdown cannot restart audio")
+        print("Passed \(test.count) player adapter checks (fake audio and temporary history files; no network, windows, or Keychain)")
+    }
+}

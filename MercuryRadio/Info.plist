@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>NSAppleScriptEnabled</key><true/>
+<key>OSAScriptingDefinition</key><string>MercuryRadio.sdef</string>
+<key>SUFeedURL</key><string>https://updates.example.invalid/MercuryRadio/appcast.xml</string>
+<key>SUPublicEDKey</key><string>REPLACE_WITH_RELEASE_ED25519_PUBLIC_KEY</string>
+<key>SUEnableInstallerLauncherService</key><true/>
+<key>SUEnableAutomaticChecks</key><false/>
+<key>SUAutomaticallyUpdate</key><false/>
+</dict></plist>

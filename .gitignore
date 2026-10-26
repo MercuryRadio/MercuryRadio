@@ -1,0 +1,23 @@
+.DS_Store
+xcuserdata/
+/DerivedData/
+/build/
+/.build/
+.env
+.env.*
+!.env.example
+
+# Independent Hermes source reference; not a Mercury build dependency.
+/Hermes_Repo/
+
+__pycache__/
+
+# Local integration credentials and signing material; never release these.
+**/LastFM-Testing.plist
+*.p12
+*.pfx
+*.key
+*.pem
+*.p8
+*.mobileprovision
+*.provisionprofile

@@ -1,0 +1,32 @@
+name: Apple apps
+on:
+  workflow_dispatch:
+jobs:
+  swift-checks:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift protocol, session, and player checks
+        run: |
+          scripts/check-pandora.sh
+          scripts/check-radio-service.sh
+          scripts/check-player.sh
+          scripts/check-stations.sh
+          scripts/check-parity.sh
+          scripts/check-audio-proxy.sh
+  app-builds:
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: MercuryRadio
+            destination: 'platform=macOS'
+          - scheme: MercuryRadioiOS
+            destination: 'generic/platform=iOS Simulator'
+          - scheme: MercuryRadiotvOS
+            destination: 'generic/platform=tvOS Simulator'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native Swift app
+        run: xcodebuild -project MercuryRadio.xcodeproj -scheme '${{ matrix.scheme }}' -configuration Debug -destination '${{ matrix.destination }}' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build

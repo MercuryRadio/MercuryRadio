@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Adapted from Hermes (MIT); see Hermes-LICENSE.txt. -->
+<dictionary title="Mercury Radio Terminology">
+  <suite name="Standard Suite" code="????" description="Common classes and commands for most applications.">
+    <cocoa name="NSCoreSuite" />
+    <command name="count" code="corecnte" description="Return the number of elements of a particular class within an object.">
+      <cocoa class="NSCountCommand" />
+      <direct-parameter description="the object whose elements are to be counted" type="specifier" />
+      <parameter name="each" code="kocl" description="The class of objects to be counted." type="type" optional="yes">
+        <cocoa key="ObjectClass" />
+      </parameter>
+      <result description="the number of elements" type="integer" />
+    </command>
+    <command name="exists" code="coredoex" description="Verify if an object exists.">
+      <cocoa class="NSExistsCommand" />
+      <direct-parameter description="the object in question" type="specifier" />
+      <result description="true if it exists, false if not" type="boolean" />
+    </command>
+    <command name="get" code="coregetd" description="Get the data for an object.">
+      <cocoa class="NSGetCommand" />
+      <direct-parameter type="specifier" />
+      <result type="any" />
+    </command>
+    <command name="set" code="coresetd" description="Set an object's data.">
+      <cocoa class="NSSetCommand" />
+      <direct-parameter type="specifier" />
+      <parameter name="to" code="data" description="The new value." type="any">
+        <cocoa key="Value" />
+      </parameter>
+    </command>
+  </suite>
+  <suite name="Mercury Radio Suite" code="HgRa" description="Mercury Radio playback and Pandora station controls.">
+    <enumeration name="player states" code="esta" description="Mercury Radio playback states">
+      <enumerator name="stopped" code="stop" description="Player is stopped" />
+      <enumerator name="playing" code="play" description="Player is playing" />
+      <enumerator name="paused" code="paus" description="Player is paused" />
+    </enumeration>
+    <class name="application" code="capp" description="The Pandora player.">
+      <cocoa class="NSApplication" />
+      <element type="station" access="r">
+        <cocoa key="mercuryStations" />
+      </element>
+      <property name="playback volume" code="cvol" description="The current playback volume (0–100)." type="integer">
+        <cocoa key="mercuryVolume" />
+      </property>
+      <property name="playback state" code="psta" description="The current playback state." type="player states">
+        <cocoa key="mercuryPlaybackState" />
+      </property>
+      <property name="playback position" code="ppos" description="The current song’s playback position, in seconds." type="real" access="r">
+        <cocoa key="mercuryPosition" />
+      </property>
+      <property name="current song duration" code="pdur" description="The duration (length) of the current song, in seconds." type="real" access="r">
+        <cocoa key="mercuryDuration" />
+      </property>
+      <property name="current station" code="pstn" description="The currently selected Pandora station." type="station">
+        <cocoa key="mercuryCurrentStation" />
+      </property>
+      <property name="current song" code="psng" description="The currently playing (or paused) Pandora song." type="song" access="r">
+        <cocoa key="mercuryCurrentSong" />
+      </property>
+    </class>
+    <class name="song" code="ctra" description="A Pandora song (track).">
+      <cocoa class="MercuryScriptSong" />
+      <property name="title" code="ptit" description="The song’s title." type="text" access="r">
+        <cocoa key="title" />
+      </property>
+      <property name="artist" code="part" description="The song’s artist." type="text" access="r">
+        <cocoa key="artist" />
+      </property>
+      <property name="album" code="palb" description="The song’s album." type="text" access="r">
+        <cocoa key="album" />
+      </property>
+      <property name="artwork URL" code="paRT" description="An image URL for the album’s cover artwork." type="text" access="r">
+        <cocoa key="artworkURL" />
+      </property>
+      <property name="rating" code="prat" description="The song’s numeric rating (1 if liked, -1 if disliked, 0 otherwise)." type="integer" access="r">
+        <cocoa key="rating" />
+      </property>
+      <property name="album URL" code="alur" description="A Pandora URL for more information on the album." type="text" access="r">
+        <cocoa key="albumURL" />
+      </property>
+      <property name="artist URL" code="arur" description="A Pandora URL for more information on the artist." type="text" access="r">
+        <cocoa key="artistURL" />
+      </property>
+      <property name="track URL" code="tiur" description="A Pandora URL for more information on the track." type="text" access="r">
+        <cocoa key="songURL" />
+      </property>
+    </class>
+    <class name="station" code="csta" description="A Pandora station.">
+      <cocoa class="MercuryScriptStation" />
+      <property name="name" code="pnam" description="The station’s name." type="text" access="r">
+        <cocoa key="name" />
+      </property>
+      <property name="station ID" code="pid " description="The station’s ID." type="text" access="r">
+        <cocoa key="identifier" />
+      </property>
+    </class>
+    <command name="playpause" code="HgRaplpa" description="Play the current song if it is paused; pause the current song if it is playing.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+    <command name="pause" code="HgRapauU" description="Pause the currently playing song.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+    <command name="play" code="HgRaplaL" description="Resume playing the current song.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+    <command name="next song" code="HgRaskip" description="Skip to the next song on the current station.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+    <command name="thumbs up" code="HgRathup" description="Tell Pandora you like the current song.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+    <command name="thumbs down" code="HgRathdn" description="Tell Pandora you don’t like the current song.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+    <command name="tired of song" code="HgRatire" description="Tell Pandora you’re tired of the current song.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+    <command name="increase volume" code="HgRavolu" description="Increase the playback volume.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+    <command name="decrease volume" code="HgRavold" description="Decrease the playback volume.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+    <command name="maximize volume" code="HgRavolf" description="Set the playback volume to its maximum level.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+    <command name="mute" code="HgRamute" description="Mutes playback, saving the current volume level.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+    <command name="unmute" code="HgRaumut" description="Restores the volume to the level prior to muting.">
+      <cocoa class="MercuryPlaybackCommand" />
+    </command>
+  </suite>
+</dictionary>

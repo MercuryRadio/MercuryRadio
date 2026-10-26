@@ -1,0 +1,294 @@
+{
+  "audit_date": "2026-10-22",
+  "purpose": "Hermes feature comparison with Mercury Radio; static evidence only",
+  "records": [
+    {
+      "evidence_id": "ev_a41c8093dd2153789539c01275075c38f8dcfdf7b65fa2b6670c4390e6d11283",
+      "subject": {
+        "name": "Hermes",
+        "digest": {
+          "sha256": "b1ef8e8b09b82f8fb7ee370b1b147e6c74a532ad4c75991be7026863d7aaf3f8"
+        },
+        "local_path": "/Applications/Hermes-Pandora.app/Contents/MacOS/Hermes",
+        "format": "mach-o",
+        "architecture": "x86_64"
+      },
+      "provider": {
+        "id": "hopper",
+        "name": "Hopper Disassembler",
+        "version": "launcher-sha256:dad6f886261fad0d4cdd01aee6fcf57439c60d7b5c54e62fc97f0180116690e0"
+      },
+      "analysis_profile": {
+        "provider": {
+          "id": "hopper",
+          "name": "Hopper Disassembler",
+          "version": "launcher-sha256:dad6f886261fad0d4cdd01aee6fcf57439c60d7b5c54e62fc97f0180116690e0"
+        },
+        "parameters": {
+          "target_kind": "executable",
+          "target_format": "mach-o",
+          "function_dossier_coverage": "observed-facets-and-call-relationships-v1",
+          "architecture": "x86_64",
+          "available_architectures": [
+            "x86_64"
+          ],
+          "macho_container": "thin",
+          "loader": {
+            "source": "derived",
+            "arguments": [
+              "-l",
+              "Mach-O",
+              "--intel-64"
+            ]
+          }
+        },
+        "digest": "a0a3757e815b2900a5b6814558e4f6408c66be8088358634a084331c45f8189e"
+      },
+      "predicate_type": "rea.analysis",
+      "operation": "search_procedures",
+      "parameters": {
+        "pattern": "(tired:|tiredOfSong|mediaKeyTap:|pauseOnScreen|playOnScreen|growl:|scrobble:|createStationGenre:|updateStatusBarIcon|observeValueForKeyPath:)",
+        "mode": "regex",
+        "case_sensitive": false
+      },
+      "raw_result": null,
+      "normalized_result": [
+        {
+          "address": "0x100006d7d",
+          "value": "-[StationsController createStationGenre:]"
+        },
+        {
+          "address": "0x10000d1c4",
+          "value": "-[Pandora tiredOfSong:]"
+        },
+        {
+          "address": "0x10000d3ee",
+          "value": "___23-[Pandora tiredOfSong:]_block_invoke"
+        },
+        {
+          "address": "0x1000126f6",
+          "value": "-[PlaybackController mediaKeyTap:receivedMediaKeyEvent:]"
+        },
+        {
+          "address": "0x1000144d9",
+          "value": "-[PlaybackController tired:]"
+        },
+        {
+          "address": "0x100014a4f",
+          "value": "-[PlaybackController pauseOnScreensaverStart:]"
+        },
+        {
+          "address": "0x100014ae2",
+          "value": "-[PlaybackController playOnScreensaverStop:]"
+        },
+        {
+          "address": "0x100014b82",
+          "value": "-[PlaybackController pauseOnScreenLock:]"
+        },
+        {
+          "address": "0x100014c15",
+          "value": "-[PlaybackController playOnScreenUnlock:]"
+        },
+        {
+          "address": "0x10001c80d",
+          "value": "-[Scrobbler scrobble:state:]"
+        },
+        {
+          "address": "0x10001cba5",
+          "value": "___28-[Scrobbler scrobble:state:]_block_invoke"
+        },
+        {
+          "address": "0x10001f2a8",
+          "value": "-[Growler growl:withImage:isNew:]"
+        }
+      ],
+      "confidence": "observed",
+      "authority": "shipped-artifact",
+      "environment": null,
+      "limitations": [
+        "Results depend on Hopper's completed static analysis.",
+        "Regex mode uses ECMAScript Unicode semantics in a supervised worker with a five-second matching deadline. Cancellation or deadline failure stops matching without blocking Hopper; literal mode retains native casefold semantics."
+      ],
+      "relationship_coverage": null,
+      "locations": [],
+      "evidence_links": []
+    },
+    {
+      "evidence_id": "ev_a2a479a3dc285685bb69e3f4b9f5637da6b9eca95ad696f9b5946d83d12e1091",
+      "subject": {
+        "name": "Hermes",
+        "digest": {
+          "sha256": "b1ef8e8b09b82f8fb7ee370b1b147e6c74a532ad4c75991be7026863d7aaf3f8"
+        },
+        "local_path": "/Applications/Hermes-Pandora.app/Contents/MacOS/Hermes",
+        "format": "mach-o",
+        "architecture": "x86_64"
+      },
+      "provider": {
+        "id": "hopper",
+        "name": "Hopper Disassembler",
+        "version": "launcher-sha256:dad6f886261fad0d4cdd01aee6fcf57439c60d7b5c54e62fc97f0180116690e0"
+      },
+      "analysis_profile": {
+        "provider": {
+          "id": "hopper",
+          "name": "Hopper Disassembler",
+          "version": "launcher-sha256:dad6f886261fad0d4cdd01aee6fcf57439c60d7b5c54e62fc97f0180116690e0"
+        },
+        "parameters": {
+          "target_kind": "executable",
+          "target_format": "mach-o",
+          "function_dossier_coverage": "observed-facets-and-call-relationships-v1",
+          "architecture": "x86_64",
+          "available_architectures": [
+            "x86_64"
+          ],
+          "macho_container": "thin",
+          "loader": {
+            "source": "derived",
+            "arguments": [
+              "-l",
+              "Mach-O",
+              "--intel-64"
+            ]
+          }
+        },
+        "digest": "a0a3757e815b2900a5b6814558e4f6408c66be8088358634a084331c45f8189e"
+      },
+      "predicate_type": "rea.analysis",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "-[Pandora tiredOfSong:]"
+      },
+      "raw_result": null,
+      "normalized_result": "    rbx = [arg2 retain];\n    var_30 = rbx;\n    rdi = **_NSApp;\n    r15 = *_objc_msgSend;\n    r12 = [[rdi delegate] retain];\n    r14 = basename(\"/Users/nicholas/Documents/Development/Hermes/Sources/Pandora/Pandora.m\");\n    rdi = rbx;\n    rbx = r15;\n    r15 = [[rdi title] retain];\n    rbx = [[NSString stringWithFormat:@\"%s:%d %s Getting tired of %@...\", r14, 0x2c3, \"-[Pandora tiredOfSong:]\", r15] retain];\n    [r12 logMessage:rbx];\n    [rbx release];\n    [r15 release];\n    [r12 release];\n    r12 = [[self defaultRequestDictionary] retain];\n    rbx = [[var_30 token] retain];\n    var_38 = r12;\n    [r12 setObject:rbx forKeyedSubscript:@\"trackToken\"];\n    [rbx release];\n    r13 = [[self defaultRequestWithMethod:@\"user.sleepSong\"] retain];\n    [r13 setRequest:r12];\n    [r13 setTls:0x0];\n    var_70 = *__NSConcreteStackBlock;\n    r14 = [self retain];\n    decomp_var_50 = r14;\n    decomp_var_48 = var_30;\n    r12 = [var_30 retain];\n    [r13 setCallback:&var_70];\n    r14 = [r14 sendAuthenticatedRequest:r13];\n    [decomp_var_48 release];\n    [decomp_var_50 release];\n    [r12 release];\n    [r13 release];\n    [var_38 release];\n    rax = sign_extend_64(r14);\n    return al;\n",
+      "confidence": "observed",
+      "authority": "shipped-artifact",
+      "environment": null,
+      "limitations": [
+        "Results depend on Hopper's completed static analysis."
+      ],
+      "relationship_coverage": null,
+      "locations": [],
+      "evidence_links": []
+    },
+    {
+      "evidence_id": "ev_920e7df81ca68c87d09930b000c8c42cd77a5434822cef5202aca7bebf95b882",
+      "subject": {
+        "name": "Hermes",
+        "digest": {
+          "sha256": "b1ef8e8b09b82f8fb7ee370b1b147e6c74a532ad4c75991be7026863d7aaf3f8"
+        },
+        "local_path": "/Applications/Hermes-Pandora.app/Contents/MacOS/Hermes",
+        "format": "mach-o",
+        "architecture": "x86_64"
+      },
+      "provider": {
+        "id": "hopper",
+        "name": "Hopper Disassembler",
+        "version": "launcher-sha256:dad6f886261fad0d4cdd01aee6fcf57439c60d7b5c54e62fc97f0180116690e0"
+      },
+      "analysis_profile": {
+        "provider": {
+          "id": "hopper",
+          "name": "Hopper Disassembler",
+          "version": "launcher-sha256:dad6f886261fad0d4cdd01aee6fcf57439c60d7b5c54e62fc97f0180116690e0"
+        },
+        "parameters": {
+          "target_kind": "executable",
+          "target_format": "mach-o",
+          "function_dossier_coverage": "observed-facets-and-call-relationships-v1",
+          "architecture": "x86_64",
+          "available_architectures": [
+            "x86_64"
+          ],
+          "macho_container": "thin",
+          "loader": {
+            "source": "derived",
+            "arguments": [
+              "-l",
+              "Mach-O",
+              "--intel-64"
+            ]
+          }
+        },
+        "digest": "a0a3757e815b2900a5b6814558e4f6408c66be8088358634a084331c45f8189e"
+      },
+      "predicate_type": "rea.analysis",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "-[PlaybackController pauseOnScreenLock:]"
+      },
+      "raw_result": null,
+      "normalized_result": "    r14 = self;\n    rbx = [[NSUserDefaults standardUserDefaults] retain];\n    r15 = [rbx boolForKey:@\"pauseOnScreenLock\"];\n    [rbx release];\n    if (r15 != 0x0 && [r14 pause] != 0x0) {\n            [r14 setPausedByScreenLock:0x1];\n    }\n    return;\n",
+      "confidence": "observed",
+      "authority": "shipped-artifact",
+      "environment": null,
+      "limitations": [
+        "Results depend on Hopper's completed static analysis."
+      ],
+      "relationship_coverage": null,
+      "locations": [],
+      "evidence_links": []
+    },
+    {
+      "evidence_id": "ev_7c2df6d309881d0c33eb4067c12e61760defdc0a1fa816954f71400368fe8446",
+      "subject": {
+        "name": "Hermes",
+        "digest": {
+          "sha256": "b1ef8e8b09b82f8fb7ee370b1b147e6c74a532ad4c75991be7026863d7aaf3f8"
+        },
+        "local_path": "/Applications/Hermes-Pandora.app/Contents/MacOS/Hermes",
+        "format": "mach-o",
+        "architecture": "x86_64"
+      },
+      "provider": {
+        "id": "hopper",
+        "name": "Hopper Disassembler",
+        "version": "launcher-sha256:dad6f886261fad0d4cdd01aee6fcf57439c60d7b5c54e62fc97f0180116690e0"
+      },
+      "analysis_profile": {
+        "provider": {
+          "id": "hopper",
+          "name": "Hopper Disassembler",
+          "version": "launcher-sha256:dad6f886261fad0d4cdd01aee6fcf57439c60d7b5c54e62fc97f0180116690e0"
+        },
+        "parameters": {
+          "target_kind": "executable",
+          "target_format": "mach-o",
+          "function_dossier_coverage": "observed-facets-and-call-relationships-v1",
+          "architecture": "x86_64",
+          "available_architectures": [
+            "x86_64"
+          ],
+          "macho_container": "thin",
+          "loader": {
+            "source": "derived",
+            "arguments": [
+              "-l",
+              "Mach-O",
+              "--intel-64"
+            ]
+          }
+        },
+        "digest": "a0a3757e815b2900a5b6814558e4f6408c66be8088358634a084331c45f8189e"
+      },
+      "predicate_type": "rea.analysis",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "-[PlaybackController mediaKeyTap:receivedMediaKeyEvent:]"
+      },
+      "raw_result": null,
+      "normalized_result": "    r14 = [arg2 retain];\n    r12 = [arg3 retain];\n    if ([r12 type] != 0xe || ([r12 subtype] & 0xffff) != 0x8) {\n            __assert_rtn(\"-[PlaybackController mediaKeyTap:receivedMediaKeyEvent:]\", \"/Users/nicholas/Documents/Development/Hermes/Sources/Controllers/PlaybackController.m\", 0xc2, \"[event type] == NSEventTypeSystemDefined && [event subtype] == SPSystemDefinedEventMediaKeys\");\n    }\n    rbx = [r12 data1];\n    if (([r12 data1] & 0xff00) == 0xa00) {\n            rax = (rbx >> 0x10) - 0x10 & 0xffff;\n            if (rax <= 0x4) {\n                    (sign_extend_64(*(int32_t *)(0x100012824 + rax * 0x4)) + 0x100012824)();\n            }\n            else {\n                    [r12 release];\n                    [r14 release];\n            }\n    }\n    else {\n            [r12 release];\n            [r14 release];\n    }\n    return;\n",
+      "confidence": "observed",
+      "authority": "shipped-artifact",
+      "environment": null,
+      "limitations": [
+        "Results depend on Hopper's completed static analysis."
+      ],
+      "relationship_coverage": null,
+      "locations": [],
+      "evidence_links": []
+    }
+  ]
+}

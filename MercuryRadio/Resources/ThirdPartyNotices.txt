@@ -1,0 +1,27 @@
+Mercury Radio — Third-Party Notices
+
+Mercury Radio's own code is available under the MIT License.
+See MercuryRadio-LICENSE.txt (LICENSE in the source repository).
+
+Hermes
+Source: https://github.com/HermesApp/Hermes
+Mercury's Pandora protocol implementation adapts Hermes source.
+Copyright (C) 2017 Alex Crichton, Nicholas Riley, and Winston Weinert.
+License: MIT. The complete notice is in Hermes-LICENSE.txt.
+
+Sparkle 2.10.0 (macOS application only)
+Source: https://github.com/sparkle-project/Sparkle
+License: MIT, with notices for bundled bsdiff, sais-lite, Ed25519, and
+SUSignatureVerifier code. The complete upstream license and component notices
+are reproduced without modification in Sparkle-LICENSE.txt.
+
+Apple system frameworks, system fonts, and SF Symbols are supplied by Apple
+and remain subject to Apple's applicable licenses. They are not relicensed
+under Mercury Radio's MIT License.
+
+Pandora and Last.fm are third-party services. The MIT License grants rights
+only to software covered by it; it does not grant service access, API
+credentials, music/content rights, or trademark rights. Third-party names,
+logos, album artwork, lyrics, and other service content remain the property
+of their respective rights holders. Inclusion is not an endorsement or a
+representation that Mercury Radio is authorized by either service.

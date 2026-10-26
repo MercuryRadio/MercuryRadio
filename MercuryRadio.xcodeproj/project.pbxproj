@@ -1,0 +1,745 @@
+// !$*UTF8*$!
+{
+	"classes" = {
+	};
+	"objectVersion" = "77";
+	"archiveVersion" = "1";
+	"objects" = {
+        "B10000000000000000000001" = {
+            "isa" = "XCRemoteSwiftPackageReference";
+            "repositoryURL" = "https://github.com/sparkle-project/Sparkle";
+            "requirement" = { "kind" = "exactVersion"; "version" = "2.10.0"; };
+        };
+        "B10000000000000000000002" = {
+            "isa" = "XCSwiftPackageProductDependency";
+            "package" = "B10000000000000000000001";
+            "productName" = "Sparkle";
+        };
+        "B10000000000000000000004" = {
+            "isa" = "PBXFileSystemSynchronizedBuildFileExceptionSet";
+            "membershipExceptions" = ("Info.plist");
+            "target" = "5BB054432FFD6C4F00932DE0";
+        };
+        "B10000000000000000000003" = {
+            "isa" = "PBXBuildFile";
+            "productRef" = "B10000000000000000000002";
+        };
+		"A99000000000000000000026" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"SUPPORTS_MACCATALYST" = "NO";
+				"DEVELOPMENT_TEAM" = "TNNCFEJ8L4";
+				"MARKETING_VERSION" = "0.1.0";
+				"INFOPLIST_FILE" = "AppleApp/tvOS-Info.plist";
+				"TARGETED_DEVICE_FAMILY" = "3";
+				"GENERATE_INFOPLIST_FILE" = "NO";
+				"TVOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"SUPPORTED_PLATFORMS" = "appletvos appletvsimulator";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"SDKROOT" = "appletvos";
+				"SWIFT_VERSION" = "6.0";
+				"PRODUCT_NAME" = "MercuryRadiotvOS";
+				"SWIFT_APPROACHABLE_CONCURRENCY" = "YES";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "app.mercuryradio.MercuryRadio.tvOS";
+				"CURRENT_PROJECT_VERSION" = "1";
+			};
+		};
+		"5BB054432FFD6C4F00932DE0" = {
+			"buildRules" = (
+			);
+			"buildConfigurationList" = "5BB0544F2FFD6C5000932DE0";
+			"productReference" = "5BB054442FFD6C4F00932DE0";
+			"productType" = "com.apple.product-type.application";
+			"packageProductDependencies" = (
+                "B10000000000000000000002",
+			);
+			"productName" = "MercuryRadio";
+			"isa" = "PBXNativeTarget";
+			"fileSystemSynchronizedGroups" = (
+				"5BB054462FFD6C4F00932DE0",
+			);
+			"dependencies" = (
+			);
+			"buildPhases" = (
+				"5BB054402FFD6C4F00932DE0",
+				"5BB054412FFD6C4F00932DE0",
+				"5BB054422FFD6C4F00932DE0",
+			);
+			"name" = "MercuryRadio";
+		};
+		"A99000000000000000000019" = {
+			"productType" = "com.apple.product-type.application";
+			"productReference" = "A9900000000000000000000B";
+			"buildConfigurationList" = "A99000000000000000000018";
+			"packageProductDependencies" = (
+			);
+			"productName" = "MercuryRadioiOS";
+			"isa" = "PBXNativeTarget";
+			"buildPhases" = (
+				"A99000000000000000000013",
+				"A99000000000000000000014",
+				"A99000000000000000000015",
+			);
+			"dependencies" = (
+			);
+			"name" = "MercuryRadioiOS";
+			"buildRules" = (
+			);
+		};
+		"A99000000000000000000027" = {
+			"isa" = "XCConfigurationList";
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+			"buildConfigurations" = (
+				"A99000000000000000000025",
+				"A99000000000000000000026",
+			);
+		};
+		"5BB054402FFD6C4F00932DE0" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"A99000000000000000000028" = {
+			"productType" = "com.apple.product-type.application";
+			"productReference" = "A9900000000000000000001A";
+			"buildConfigurationList" = "A99000000000000000000027";
+			"packageProductDependencies" = (
+			);
+			"productName" = "MercuryRadiotvOS";
+			"isa" = "PBXNativeTarget";
+			"buildPhases" = (
+				"A99000000000000000000022",
+				"A99000000000000000000023",
+				"A99000000000000000000024",
+			);
+			"dependencies" = (
+			);
+			"name" = "MercuryRadiotvOS";
+			"buildRules" = (
+			);
+		};
+		"A99000000000000000000001" = {
+			"path" = "MercuryRadio/Pandora/PandoraClient.swift";
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"5BB0544D2FFD6C5000932DE0" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"DEVELOPMENT_TEAM" = "TNNCFEJ8L4";
+				"CLANG_WARN_RANGE_LOOP_ANALYSIS" = "YES";
+				"ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS" = "YES";
+				"SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+				"CLANG_WARN_INFINITE_RECURSION" = "YES";
+				"ONLY_ACTIVE_ARCH" = "YES";
+				"GCC_WARN_UNUSED_VARIABLE" = "YES";
+				"CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING" = "YES";
+				"CLANG_WARN_UNGUARDED_AVAILABILITY" = "YES_AGGRESSIVE";
+				"COPY_PHASE_STRIP" = "NO";
+				"CLANG_WARN_BOOL_CONVERSION" = "YES";
+				"CLANG_WARN_ENUM_CONVERSION" = "YES";
+				"CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS" = "YES";
+				"CLANG_WARN_COMMA" = "YES";
+				"SWIFT_ACTIVE_COMPILATION_CONDITIONS" = "DEBUG $(inherited)";
+				"MACOSX_DEPLOYMENT_TARGET" = "26.5";
+				"CLANG_WARN_INT_CONVERSION" = "YES";
+				"ENABLE_STRICT_OBJC_MSGSEND" = "YES";
+				"CLANG_WARN_SUSPICIOUS_MOVE" = "YES";
+				"CLANG_WARN_EMPTY_BODY" = "YES";
+				"SDKROOT" = "macosx";
+				"CLANG_WARN_DOCUMENTATION_COMMENTS" = "YES";
+				"MTL_ENABLE_DEBUG_INFO" = "INCLUDE_SOURCE";
+				"MTL_FAST_MATH" = "YES";
+				"CLANG_ENABLE_OBJC_ARC" = "YES";
+				"GCC_WARN_UNINITIALIZED_AUTOS" = "YES_AGGRESSIVE";
+				"GCC_C_LANGUAGE_STANDARD" = "gnu17";
+				"DEAD_CODE_STRIPPING" = "YES";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"ALWAYS_SEARCH_USER_PATHS" = "NO";
+				"CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF" = "YES";
+				"CLANG_WARN_DIRECT_OBJC_ISA_USAGE" = "YES_ERROR";
+				"ENABLE_TESTABILITY" = "YES";
+				"CLANG_WARN_CONSTANT_CONVERSION" = "YES";
+				"GCC_NO_COMMON_BLOCKS" = "YES";
+				"CLANG_WARN_OBJC_ROOT_CLASS" = "YES_ERROR";
+				"LOCALIZATION_PREFERS_STRING_CATALOGS" = "YES";
+				"CLANG_CXX_LANGUAGE_STANDARD" = "gnu++20";
+				"GCC_WARN_64_TO_32_BIT_CONVERSION" = "YES";
+				"CLANG_WARN__DUPLICATE_METHOD_MATCH" = "YES";
+				"GCC_DYNAMIC_NO_PIC" = "NO";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf";
+				"GCC_WARN_UNDECLARED_SELECTOR" = "YES";
+				"CLANG_ANALYZER_NONNULL" = "YES";
+				"CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION" = "YES_AGGRESSIVE";
+				"CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER" = "YES";
+				"CLANG_ENABLE_OBJC_WEAK" = "YES";
+				"CLANG_WARN_STRICT_PROTOTYPES" = "YES";
+				"STRING_CATALOG_GENERATE_SYMBOLS" = "YES";
+				"GCC_OPTIMIZATION_LEVEL" = "0";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"GCC_WARN_ABOUT_RETURN_TYPE" = "YES_ERROR";
+				"GCC_WARN_UNUSED_FUNCTION" = "YES";
+				"CLANG_WARN_UNREACHABLE_CODE" = "YES";
+				"CLANG_WARN_NON_LITERAL_NULL_CONVERSION" = "YES";
+				"GCC_PREPROCESSOR_DEFINITIONS" = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				"CLANG_WARN_OBJC_LITERAL_CONVERSION" = "YES";
+			};
+			"name" = "Debug";
+		};
+		"A99000000000000000000002" = {
+			"path" = "MercuryRadio/Pandora/PandoraCredentials.swift";
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"5BB054502FFD6C5000932DE0" = {
+			"baseConfigurationReference" = "A9900000000000000000000A";
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"CODE_SIGN_ENTITLEMENTS" = "MercuryRadio/MercuryRadio.entitlements";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+                "INFOPLIST_FILE" = "MercuryRadio/Info.plist";
+				"DEVELOPMENT_TEAM" = "TNNCFEJ8L4";
+				"REGISTER_APP_GROUPS" = "YES";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"STRING_CATALOG_GENERATE_SYMBOLS" = "YES";
+				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "app.mercuryradio.MercuryRadio";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Mercury Radio";
+				"MACOSX_DEPLOYMENT_TARGET" = "26";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "NO";
+				"DEAD_CODE_STRIPPING" = "YES";
+				"INFOPLIST_KEY_CFBundleName" = "Mercury Radio";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				"SWIFT_VERSION" = "6.0";
+				"PRODUCT_NAME" = "Mercury Radio";
+				"PRODUCT_MODULE_NAME" = "MercuryRadio";
+				"SWIFT_APPROACHABLE_CONCURRENCY" = "YES";
+				"SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY" = "YES";
+				"INFOPLIST_KEY_NSHumanReadableCopyright" = "";
+				"ENABLE_PREVIEWS" = "YES";
+				"ENABLE_APP_SANDBOX" = "YES";
+				"ENABLE_HARDENED_RUNTIME" = "YES";
+				"ENABLE_USER_SELECTED_FILES" = "NO";
+				"SWIFT_EMIT_LOC_STRINGS" = "YES";
+				"COMBINE_HIDPI_IMAGES" = "YES";
+			};
+			"name" = "Debug";
+		};
+		"5BB054442FFD6C4F00932DE0" = {
+			"path" = "Mercury Radio.app";
+			"isa" = "PBXFileReference";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.application";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"A9900000000000000000000A" = {
+			"path" = "versions/macos.xcconfig";
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text.xcconfig";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"A99000000000000000000003" = {
+			"path" = "MercuryRadio/Services/RadioSession.swift";
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"A99000000000000000000010" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000005";
+		};
+		"5BB054412FFD6C4F00932DE0" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+                "B10000000000000000000003",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"A9900000000000000000000B" = {
+			"path" = "MercuryRadioiOS.app";
+			"isa" = "PBXFileReference";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.application";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"A99000000000000000000004" = {
+			"path" = "MercuryRadio/Audio/AudioPlayback.swift";
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"A99000000000000000000011" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000006";
+		};
+		"5BB0543B2FFD6C4F00932DE0" = {
+			"isa" = "PBXGroup";
+			"sourceTree" = "<group>";
+			"children" = (
+				"5BB054462FFD6C4F00932DE0",
+				"A99000000000000000000008",
+				"5BB054452FFD6C4F00932DE0",
+			);
+		};
+		"A9900000000000000000000C" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000001";
+		};
+		"A99000000000000000000005" = {
+			"path" = "MercuryRadio/Audio/AVPlayerPlayback.swift";
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"A99000000000000000000012" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000007";
+		};
+		"A9900000000000000000000D" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000002";
+		};
+		"A99000000000000000000020" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000006";
+		};
+		"A9900000000000000000001A" = {
+			"path" = "MercuryRadiotvOS.app";
+			"isa" = "PBXFileReference";
+			"includeInIndex" = "0";
+			"explicitFileType" = "wrapper.application";
+			"sourceTree" = "BUILT_PRODUCTS_DIR";
+		};
+		"5BB0544E2FFD6C5000932DE0" = {
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"CLANG_WARN_UNGUARDED_AVAILABILITY" = "YES_AGGRESSIVE";
+				"CLANG_WARN_SUSPICIOUS_MOVE" = "YES";
+				"MACOSX_DEPLOYMENT_TARGET" = "26.5";
+				"CLANG_WARN_DIRECT_OBJC_ISA_USAGE" = "YES_ERROR";
+				"CLANG_ENABLE_OBJC_ARC" = "YES";
+				"SWIFT_COMPILATION_MODE" = "wholemodule";
+				"CLANG_WARN__DUPLICATE_METHOD_MATCH" = "YES";
+				"CLANG_ENABLE_OBJC_WEAK" = "YES";
+				"CLANG_WARN_INFINITE_RECURSION" = "YES";
+				"GCC_WARN_UNDECLARED_SELECTOR" = "YES";
+				"DEAD_CODE_STRIPPING" = "YES";
+				"CLANG_WARN_OBJC_LITERAL_CONVERSION" = "YES";
+				"CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION" = "YES_AGGRESSIVE";
+				"SDKROOT" = "macosx";
+				"CLANG_CXX_LANGUAGE_STANDARD" = "gnu++20";
+				"LOCALIZATION_PREFERS_STRING_CATALOGS" = "YES";
+				"CLANG_WARN_BOOL_CONVERSION" = "YES";
+				"CLANG_WARN_UNREACHABLE_CODE" = "YES";
+				"DEBUG_INFORMATION_FORMAT" = "dwarf-with-dsym";
+				"ENABLE_STRICT_OBJC_MSGSEND" = "YES";
+				"CLANG_ANALYZER_NONNULL" = "YES";
+				"CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF" = "YES";
+				"CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING" = "YES";
+				"CLANG_WARN_STRICT_PROTOTYPES" = "YES";
+				"CLANG_WARN_ENUM_CONVERSION" = "YES";
+				"GCC_WARN_64_TO_32_BIT_CONVERSION" = "YES";
+				"CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER" = "YES";
+				"STRING_CATALOG_GENERATE_SYMBOLS" = "YES";
+				"GCC_WARN_UNINITIALIZED_AUTOS" = "YES_AGGRESSIVE";
+				"ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS" = "YES";
+				"GCC_WARN_ABOUT_RETURN_TYPE" = "YES_ERROR";
+				"CLANG_WARN_EMPTY_BODY" = "YES";
+				"CLANG_WARN_COMMA" = "YES";
+				"GCC_C_LANGUAGE_STANDARD" = "gnu17";
+				"GCC_WARN_UNUSED_VARIABLE" = "YES";
+				"CLANG_WARN_RANGE_LOOP_ANALYSIS" = "YES";
+				"CLANG_ENABLE_MODULES" = "YES";
+				"CLANG_WARN_INT_CONVERSION" = "YES";
+				"ALWAYS_SEARCH_USER_PATHS" = "NO";
+				"CLANG_WARN_OBJC_ROOT_CLASS" = "YES_ERROR";
+				"CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS" = "YES";
+				"COPY_PHASE_STRIP" = "NO";
+				"CLANG_WARN_CONSTANT_CONVERSION" = "YES";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "YES";
+				"GCC_NO_COMMON_BLOCKS" = "YES";
+				"MTL_ENABLE_DEBUG_INFO" = "NO";
+				"CLANG_WARN_NON_LITERAL_NULL_CONVERSION" = "YES";
+				"MTL_FAST_MATH" = "YES";
+				"GCC_WARN_UNUSED_FUNCTION" = "YES";
+				"ENABLE_NS_ASSERTIONS" = "NO";
+				"DEVELOPMENT_TEAM" = "TNNCFEJ8L4";
+				"CLANG_WARN_DOCUMENTATION_COMMENTS" = "YES";
+			};
+			"name" = "Release";
+		};
+		"A99000000000000000000006" = {
+			"path" = "MercuryRadio/Player/PlayerModel.swift";
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"5BB054452FFD6C4F00932DE0" = {
+			"isa" = "PBXGroup";
+			"name" = "Products";
+			"children" = (
+				"5BB054442FFD6C4F00932DE0",
+				"A9900000000000000000000B",
+				"A9900000000000000000001A",
+			);
+			"sourceTree" = "<group>";
+		};
+		"A99000000000000000000013" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"A9900000000000000000000C",
+				"A9900000000000000000000D",
+				"A9900000000000000000000E",
+				"A9900000000000000000000F",
+				"A99000000000000000000010",
+				"A99000000000000000000011",
+				"A99000000000000000000012",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"5BB054512FFD6C5000932DE0" = {
+			"baseConfigurationReference" = "A9900000000000000000000A";
+			"isa" = "XCBuildConfiguration";
+			"buildSettings" = {
+				"CODE_SIGN_ENTITLEMENTS" = "MercuryRadio/MercuryRadio.entitlements";
+				"GENERATE_INFOPLIST_FILE" = "YES";
+                "INFOPLIST_FILE" = "MercuryRadio/Info.plist";
+				"DEVELOPMENT_TEAM" = "TNNCFEJ8L4";
+				"REGISTER_APP_GROUPS" = "YES";
+				"CURRENT_PROJECT_VERSION" = "1";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"STRING_CATALOG_GENERATE_SYMBOLS" = "YES";
+				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" = "AccentColor";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "app.mercuryradio.MercuryRadio";
+				"INFOPLIST_KEY_CFBundleDisplayName" = "Mercury Radio";
+				"MACOSX_DEPLOYMENT_TARGET" = "26";
+				"ENABLE_USER_SCRIPT_SANDBOXING" = "NO";
+				"DEAD_CODE_STRIPPING" = "YES";
+				"INFOPLIST_KEY_CFBundleName" = "Mercury Radio";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"ASSETCATALOG_COMPILER_APPICON_NAME" = "AppIcon";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				"SWIFT_VERSION" = "6.0";
+				"PRODUCT_NAME" = "Mercury Radio";
+				"PRODUCT_MODULE_NAME" = "MercuryRadio";
+				"SWIFT_APPROACHABLE_CONCURRENCY" = "YES";
+				"SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY" = "YES";
+				"INFOPLIST_KEY_NSHumanReadableCopyright" = "";
+				"ENABLE_PREVIEWS" = "YES";
+				"ENABLE_APP_SANDBOX" = "YES";
+				"ENABLE_HARDENED_RUNTIME" = "YES";
+				"ENABLE_USER_SELECTED_FILES" = "NO";
+				"SWIFT_EMIT_LOC_STRINGS" = "YES";
+				"COMBINE_HIDPI_IMAGES" = "YES";
+			};
+			"name" = "Release";
+		};
+		"A9900000000000000000000E" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000003";
+		};
+		"A9900000000000000000001B" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000001";
+		};
+		"A99000000000000000000007" = {
+			"path" = "AppleApp/MercuryRadioAppleApp.swift";
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"A99000000000000000000014" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"A99000000000000000000021" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000007";
+		};
+		"5BB0543F2FFD6C4F00932DE0" = {
+			"isa" = "XCConfigurationList";
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+			"buildConfigurations" = (
+				"5BB0544D2FFD6C5000932DE0",
+				"5BB0544E2FFD6C5000932DE0",
+			);
+		};
+		"A9900000000000000000000F" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000004";
+		};
+		"A9900000000000000000001C" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000002";
+		};
+		"A99000000000000000000008" = {
+			"isa" = "PBXGroup";
+			"name" = "Shared Apple clients";
+			"children" = (
+				"A99000000000000000000001",
+				"A99000000000000000000002",
+				"A99000000000000000000003",
+				"A99000000000000000000004",
+				"A99000000000000000000005",
+				"A99000000000000000000006",
+				"A99000000000000000000007",
+			);
+			"sourceTree" = "<group>";
+		};
+		"A99000000000000000000015" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"A99100000000000000000002",
+				"A99200000000000000000010",
+				"A99200000000000000000011",
+				"A99200000000000000000012",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"A99000000000000000000022" = {
+			"isa" = "PBXSourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"A9900000000000000000001B",
+				"A9900000000000000000001C",
+				"A9900000000000000000001D",
+				"A9900000000000000000001E",
+				"A9900000000000000000001F",
+				"A99000000000000000000020",
+				"A99000000000000000000021",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"5BB054422FFD6C4F00932DE0" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"A9900000000000000000001D" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000003";
+		};
+		"5BB0543C2FFD6C4F00932DE0" = {
+			"buildConfigurationList" = "5BB0543F2FFD6C4F00932DE0";
+			"targets" = (
+				"5BB054432FFD6C4F00932DE0",
+				"A99000000000000000000019",
+				"A99000000000000000000028",
+			);
+			"minimizedProjectReferenceProxies" = "1";
+			"developmentRegion" = "en";
+			"knownRegions" = (
+				"en",
+				"Base",
+			);
+			"isa" = "PBXProject";
+            "packageReferences" = ("B10000000000000000000001");
+			"productRefGroup" = "5BB054452FFD6C4F00932DE0";
+			"projectDirPath" = "";
+			"attributes" = {
+				"LastSwiftUpdateCheck" = "2660";
+				"BuildIndependentTargetsInParallel" = "1";
+				"LastUpgradeCheck" = "2700";
+				"TargetAttributes" = {
+					"5BB054432FFD6C4F00932DE0" = {
+						"CreatedOnToolsVersion" = "26.6";
+					};
+					"A99000000000000000000019" = {
+						"CreatedOnToolsVersion" = "27.0";
+					};
+					"A99000000000000000000028" = {
+						"CreatedOnToolsVersion" = "27.0";
+					};
+				};
+			};
+			"hasScannedForEncodings" = "0";
+			"projectRoot" = "";
+			"preferredProjectObjectVersion" = "77";
+			"mainGroup" = "5BB0543B2FFD6C4F00932DE0";
+		};
+		"A99000000000000000000016" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"DEVELOPMENT_TEAM" = "TNNCFEJ8L4";
+				"SUPPORTS_MACCATALYST" = "NO";
+				"MARKETING_VERSION" = "0.1.0";
+				"INFOPLIST_FILE" = "AppleApp/iOS-Info.plist";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"GENERATE_INFOPLIST_FILE" = "NO";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"SDKROOT" = "iphoneos";
+				"SWIFT_VERSION" = "6.0";
+				"PRODUCT_NAME" = "MercuryRadioiOS";
+				"SWIFT_APPROACHABLE_CONCURRENCY" = "YES";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "app.mercuryradio.MercuryRadio.iOS";
+				"CURRENT_PROJECT_VERSION" = "1";
+			};
+		};
+		"A99000000000000000000023" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"A9900000000000000000001E" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000004";
+		};
+		"A99000000000000000000017" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"IPHONEOS_DEPLOYMENT_TARGET" = "26.0";
+				"DEVELOPMENT_TEAM" = "TNNCFEJ8L4";
+				"SUPPORTS_MACCATALYST" = "NO";
+				"MARKETING_VERSION" = "0.1.0";
+				"INFOPLIST_FILE" = "AppleApp/iOS-Info.plist";
+				"TARGETED_DEVICE_FAMILY" = "1,2";
+				"GENERATE_INFOPLIST_FILE" = "NO";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"SDKROOT" = "iphoneos";
+				"SWIFT_VERSION" = "6.0";
+				"PRODUCT_NAME" = "MercuryRadioiOS";
+				"SWIFT_APPROACHABLE_CONCURRENCY" = "YES";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "app.mercuryradio.MercuryRadio.iOS";
+				"CURRENT_PROJECT_VERSION" = "1";
+			};
+		};
+		"A99000000000000000000024" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = "2147483647";
+			"files" = (
+				"A99100000000000000000003",
+				"A99200000000000000000020",
+				"A99200000000000000000021",
+				"A99200000000000000000022",
+			);
+			"runOnlyForDeploymentPostprocessing" = "0";
+		};
+		"5BB0544F2FFD6C5000932DE0" = {
+			"isa" = "XCConfigurationList";
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+			"buildConfigurations" = (
+				"5BB054502FFD6C5000932DE0",
+				"5BB054512FFD6C5000932DE0",
+			);
+		};
+		"5BB054462FFD6C4F00932DE0" = {
+			"isa" = "PBXFileSystemSynchronizedRootGroup";
+            "exceptions" = ("B10000000000000000000004");
+			"path" = "MercuryRadio";
+			"sourceTree" = "<group>";
+		};
+		"A9900000000000000000001F" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99000000000000000000005";
+		};
+		"A99000000000000000000018" = {
+			"isa" = "XCConfigurationList";
+			"defaultConfigurationIsVisible" = "0";
+			"defaultConfigurationName" = "Release";
+			"buildConfigurations" = (
+				"A99000000000000000000016",
+				"A99000000000000000000017",
+			);
+		};
+		"A99000000000000000000025" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"SUPPORTS_MACCATALYST" = "NO";
+				"DEVELOPMENT_TEAM" = "TNNCFEJ8L4";
+				"MARKETING_VERSION" = "0.1.0";
+				"INFOPLIST_FILE" = "AppleApp/tvOS-Info.plist";
+				"TARGETED_DEVICE_FAMILY" = "3";
+				"GENERATE_INFOPLIST_FILE" = "NO";
+				"TVOS_DEPLOYMENT_TARGET" = "26.0";
+				"SWIFT_DEFAULT_ACTOR_ISOLATION" = "MainActor";
+				"SUPPORTED_PLATFORMS" = "appletvos appletvsimulator";
+				"CODE_SIGN_STYLE" = "Automatic";
+				"SDKROOT" = "appletvos";
+				"SWIFT_VERSION" = "6.0";
+				"PRODUCT_NAME" = "MercuryRadiotvOS";
+				"SWIFT_APPROACHABLE_CONCURRENCY" = "YES";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "app.mercuryradio.MercuryRadio.tvOS";
+				"CURRENT_PROJECT_VERSION" = "1";
+			};
+		};
+		"A99100000000000000000001" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "text";
+			"path" = "MercuryRadio/Resources/Hermes-LICENSE.txt";
+			"sourceTree" = "SOURCE_ROOT";
+		};
+		"A99100000000000000000002" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99100000000000000000001";
+		};
+		"A99100000000000000000003" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "A99100000000000000000001";
+		};
+		"A99200000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text"; "path" = "MercuryRadio/Resources/MercuryRadio-LICENSE.txt"; "sourceTree" = "SOURCE_ROOT"; };
+		"A99200000000000000000010" = { "isa" = "PBXBuildFile"; "fileRef" = "A99200000000000000000001"; };
+		"A99200000000000000000020" = { "isa" = "PBXBuildFile"; "fileRef" = "A99200000000000000000001"; };
+		"A99200000000000000000002" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text"; "path" = "MercuryRadio/Resources/Sparkle-LICENSE.txt"; "sourceTree" = "SOURCE_ROOT"; };
+		"A99200000000000000000011" = { "isa" = "PBXBuildFile"; "fileRef" = "A99200000000000000000002"; };
+		"A99200000000000000000021" = { "isa" = "PBXBuildFile"; "fileRef" = "A99200000000000000000002"; };
+		"A99200000000000000000003" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text"; "path" = "MercuryRadio/Resources/ThirdPartyNotices.txt"; "sourceTree" = "SOURCE_ROOT"; };
+		"A99200000000000000000012" = { "isa" = "PBXBuildFile"; "fileRef" = "A99200000000000000000003"; };
+		"A99200000000000000000022" = { "isa" = "PBXBuildFile"; "fileRef" = "A99200000000000000000003"; };
+	};
+	"rootObject" = "5BB0543C2FFD6C4F00932DE0";
+}
