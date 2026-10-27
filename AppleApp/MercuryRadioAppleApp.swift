@@ -69,7 +69,7 @@ private struct AppleSignIn: View {
             Text("Mercury Radio").font(.largeTitle.bold())
             Text("Sign in to Pandora").font(.title2)
             TextField("Email", text: $email).textContentType(.username).disabled(player.isLoggingIn)
-            #if os(iOS)
+            #if os(iOS) || os(visionOS)
                 .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
             #endif
             SecureField("Password", text: $password).textContentType(.password).disabled(player.isLoggingIn)
@@ -83,7 +83,7 @@ private struct AppleSignIn: View {
                     .disabled(email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
             }
         }
-        #if os(iOS)
+        #if os(iOS) || os(visionOS)
         .textFieldStyle(.roundedBorder)
         #endif
         .padding(32).frame(maxWidth: 600)
@@ -115,7 +115,7 @@ private struct AppleNowPlaying: View {
                     Button("Skip", systemImage: "forward.end.fill", action: player.next).disabled(player.isLoading || player.stationToken == nil)
                     Button(player.liked ? "Remove thumbs up" : "Like", systemImage: player.liked ? "hand.thumbsup.fill" : "hand.thumbsup", action: { player.rateCurrentTrack(positive: true) }).disabled(!player.canRate)
                 }.labelStyle(.iconOnly).controlSize(.large)
-                #if os(iOS)
+                #if os(iOS) || os(visionOS)
                 Slider(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), in: 0...1) {
                     Text("Volume")
                 }.frame(maxWidth: 360)

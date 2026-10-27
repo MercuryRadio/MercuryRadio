@@ -1,6 +1,6 @@
 # Apple app boundaries
 
-Mercury Radio is a Swift app for Apple's ecosystem. The active targets are macOS, iOS/iPadOS, and tvOS. The repository contains the shared Swift service and its Apple clients. The retired Windows/Linux/Android experiment and its Rust, C ABI, .NET and Qt implementations are available only in Git history.
+Mercury Radio is a Swift app for Apple's ecosystem. One `MercuryRadio` target supports native macOS, iOS/iPadOS, tvOS, and visionOS. The repository contains the shared Swift service and its Apple clients. Retired Windows/Linux/Android, Rust, C ABI, .NET, and Qt experiments are not included in this fresh repository history.
 
 ## Shared Swift service
 
@@ -12,17 +12,17 @@ All clients compile these same Swift source files. This simple arrangement avoid
 
 ## Apple playback and presentation
 
-`MercuryRadio/Audio/AudioPlayback.swift` and `AVPlayerPlayback.swift` provide native streaming playback. iOS/iPadOS and tvOS activate a playback audio session; their app manifests enable background audio. The existing Mac implementation stays native AVPlayer.
+`MercuryRadio/Audio/AudioPlayback.swift` and `AVPlayerPlayback.swift` provide native streaming playback. iOS/iPadOS, tvOS, and visionOS activate a playback audio session; their app manifests enable background audio. The existing Mac implementation stays native AVPlayer.
 
 `MercuryRadio/Player/PlayerModel.swift` connects service events to audio, Keychain, preferences, and observable UI state. `PandoraCredentials.swift` uses the `app.mercuryradio.MercuryRadio.Pandora` Keychain service. The Mac bundle uses `app.mercuryradio.MercuryRadio`; earlier app identities' logins and preferences are not migrated. Explicit sign-out deletes a saved visual-app login; session expiry does not. The native Mac windows, settings, resizing, and docking remain in their existing SwiftUI/AppKit files.
 
-`AppleApp/MercuryRadioAppleApp.swift` supplies the initial touch interface for iPhone/iPad and the initial focus/remote interface for Apple TV. Xcode's `MercuryRadioiOS` target supports both phone and tablet; `MercuryRadiotvOS` supports Apple TV. They compile shared service, player, audio, and credential sources directly. These targets are a starting point, not a claim of device or App Store readiness.
+`AppleApp/MercuryRadioAppleApp.swift` supplies the initial touch interface for iPhone/iPad and the initial focus/remote interface for Apple TV. The single `MercuryRadio` target selects this entry point on iOS, tvOS, and visionOS through source platform filters. It selects the existing `MercuryRadioApp.swift` entry point on macOS. Shared service, player, audio, and credential sources compile on every destination. The non-Mac interface is a starting point, not a claim of device or App Store readiness.
 
 ## Verification
 
-Use `scripts/check-pandora.sh`, `check-radio-service.sh`, `check-player.sh`, `check-media.sh`, and the existing Mac station/window/startup checks. The manually triggered Apple CI workflow builds all three visual targets and runs Swift checks; code pushes do not automatically consume hosted runner minutes.
+Use `scripts/check-pandora.sh`, `check-radio-service.sh`, `check-player.sh`, `check-media.sh`, and the existing Mac station/window/startup checks. The manually triggered Apple CI workflow builds the one target for all four platform families and runs Swift checks; code pushes do not automatically consume hosted runner minutes.
 
-The Mac build and fixture suite establish regression coverage. Simulator/device builds establish compilation only. Live login, physical-device playback, background/lock-screen behavior, interruptions, AirPlay, touch navigation, TV focus/remote navigation, app icons, signing and distribution need separate validation before an Apple mobile/TV release.
+The Mac build and fixture suite establish regression coverage. Simulator/device builds establish compilation only. Live login, physical-device playback, background/lock-screen behavior, interruptions, AirPlay, touch navigation, TV focus/remote navigation, app icons, signing and distribution need separate validation before a non-Mac release.
 
 Playback configuration follows [Apple’s media playback guidance](https://developer.apple.com/documentation/avfoundation/configuring-your-app-for-media-playback).
 
@@ -92,3 +92,43 @@ The Discord report was later narrowed to Pause as well as Quit, affecting embedd
 media as well as voice. Opening Discord's audio settings restores sound. See
 [audio routing investigation](audio-routing-investigation.md) for the bounded,
 read-only diagnostic and the remaining reproduction requirements.
+
+## One multiplatform target (2026-10-26)
+
+The existing Mac target and product identity are retained. Explicit source and
+resource platform filters replace the former folder-synchronized Mac membership
+and separate iOS/tvOS targets. The native Mac interface files are unchanged;
+AppKit, Sparkle linking, AppleScript, Last.fm resources, Mac icons, entitlements,
+sandbox, and hardened runtime settings remain scoped to macOS. Mac Catalyst and
+Designed for iPad compatibility modes are disabled.
+
+The same target uses the existing Apple SwiftUI interface on iPhone/iPad and
+Apple TV, plus a native windowed visionOS destination. The audio session's
+playback activation/deactivation now includes visionOS. All platforms use one
+bundle ID (`app.mercuryradio.MercuryRadio`), one scheme (`MercuryRadio`), one app
+version (1.0.0), and one build number (1). Former suffixed iOS/tvOS development
+installations are not migrated. watchOS remains a separate planned companion.
+
+The manual CI workflow uses the same scheme with Mac, iOS Simulator, tvOS
+Simulator, and visionOS Simulator destinations. Non-Mac icons, physical-device
+playback, login, background behavior, and distribution need separate validation.
+Earlier three-target names and version numbers in dated sections above describe
+historical checkpoints rather than the current project.
+
+Validation: Xcode 27.1 lists exactly one target and scheme. The signed Mac Debug
+build and unsigned iOS/iPadOS, tvOS, and visionOS simulator builds passed using
+that scheme. Built manifests confirm the shared bundle ID, version 1.0.0, build
+1, deployment minimums, and correct device families. Every platform includes
+all four license/notice files byte-for-byte; Sparkle is linked only on Mac. Mac
+AppleScript, Last.fm resources, app icon, strict signature verification, sandbox,
+and network entitlement checks passed. Existing Mac UI/integration sources are
+byte-for-byte unchanged; only the shared audio adapter's visionOS compilation
+conditions changed. The 133 protocol, 103 session, 65 player, 53 docking, 226
+hidden panel-window, 58 integration, and 132 startup checks passed (770 total),
+as did the HTTP/SOCKS muted Pause/Shutdown isolation probes.
+
+The existing standalone window-check script lacked source dependencies for its
+current keyboard handler. Its compilation inputs now match the other Mac
+integration checks; the app's window implementation did not change. New source
+files use explicit Xcode target membership and platform filters rather than
+implicit synchronized-folder membership.

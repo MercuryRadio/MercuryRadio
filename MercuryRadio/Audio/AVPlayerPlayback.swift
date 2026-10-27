@@ -43,7 +43,7 @@ final class AVPlayerPlayback: AudioPlayback {
     }
 
     private func activateAudio() -> Bool {
-        #if os(iOS) || os(tvOS)
+        #if os(iOS) || os(tvOS) || os(visionOS)
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default)
@@ -79,7 +79,7 @@ final class AVPlayerPlayback: AudioPlayback {
         clear()
         if let timeObserver { player.removeTimeObserver(timeObserver); self.timeObserver = nil }
         onProgress = nil; onEnd = nil; onFailure = nil
-        #if os(iOS) || os(tvOS)
+        #if os(iOS) || os(tvOS) || os(visionOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
     }

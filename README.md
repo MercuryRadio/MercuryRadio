@@ -5,7 +5,7 @@
 <h1 align="center">Mercury Radio</h1>
 
 <p align="center">
-  A native Pandora client for Mac.<br>
+  A native multiplatform Pandora client for Apple devices.<br>
   Liquid Glass windows. Liquid-mercury controls. Your stations, close at hand.
 </p>
 
@@ -16,16 +16,15 @@
   <img src="docs/badges/vibe-coded.png" height="42" alt="Vibe Coded — developed with AI assistance">
 </p>
 
-Mercury Radio brings Pandora to a small, focused desktop player with companion windows for your stations and song information. It connects directly to Pandora and takes inspiration from [Hermes](https://github.com/HermesApp/Hermes), without requiring Hermes to be installed or running.
+Mercury Radio is one multiplatform Apple app. On Mac, it brings Pandora to a small, focused desktop player with companion windows for your stations and song information. iPhone, iPad, Apple TV, and Apple Vision Pro use a separate SwiftUI interface within the same app target. It connects directly to Pandora without requiring Hermes to be installed or running.
 
-**Unofficial, independent project:** Mercury Radio is not affiliated with,
-endorsed by, or sponsored by Pandora. It is developed for personal listening
-and protocol study. The project is distributed free, with no project advertising,
-paid tiers, in-app purchases, or project fundraising. Its project domain is
-`mercuryradio.app`. Open-source licensing does not grant permission to access
-Pandora's service or use its content.
+**Based on Hermes:** Mercury Radio is a modernized fork of the open-source [Hermes Pandora app](https://github.com/HermesApp/Hermes). We adapted Hermes’s
+Pandora protocol code to Swift and rebuilt the interface with SwiftUI and AppKit to run on current Apple operating systems. The app targets macOS 26 and later, with initial iOS/iPadOS, tvOS, and visionOS support in the same multiplatform target. The original Hermes authors’ copyright and MIT license notices are preserved in this project.
 
-[Features](#features) · [Screenshots](#screenshots) · [Build and run](#build-and-run) · [Keyboard shortcuts](#keyboard-shortcuts) · [Development](#development)
+**Unofficial, independent project:** Mercury Radio is not affiliated with, endorsed by, or sponsored by Pandora. The project is distributed free, with no project advertising, paid tiers, in-app purchases, or project fundraising. Open-source licensing does not grant permission to access Pandora's service or use its content. This project was created for personal use and educational
+purposes only. Your use of Pandora through this application remains subject to [Pandora’s Terms of Use](https://www.pandora.com/legal). You are responsible for all activity on your Pandora account and use this application at your own risk. To the fullest extent permitted by applicable law, the project's author and contributors disclaim liability for account activity or any loss, restriction, suspension, or termination resulting from use of this application.
+
+[Features](#features) · [Screenshots](#screenshots) · [Build and run](#build-and-run) · [Keyboard shortcuts](#keyboard-shortcuts) · [Development](#development) · [Changelog](CHANGELOG.md)
 
 ## Screenshots
 
@@ -50,6 +49,9 @@ Pandora's service or use its content.
 Screenshots show the current native macOS views with fictional sample music data. Appearance follows macOS settings and can vary with the desktop behind the windows.
 
 ## Features
+
+The following describes the primary Mac interface. Other platforms currently
+provide sign-in, station selection, playback, and rating controls.
 
 ### Listen
 
@@ -117,17 +119,26 @@ The Player has a fixed expanded size. Stations and Song Info are resizable. Song
 
 ## Platform status
 
-| Platform | Xcode scheme | Status |
+| Platform | Xcode target / scheme | Status |
 |---|---|---|
-| macOS 26+ | `MercuryRadio` | Primary app; developed and tested on Mac |
-| iOS / iPadOS 26+ | `MercuryRadioiOS` | Initial native interface; needs device testing and polish |
-| tvOS 26+ | `MercuryRadiotvOS` | Initial native interface; needs device testing and polish |
+| macOS 26+ | `MercuryRadio` | Existing native Mac interface and integrations |
+| iOS / iPadOS 26+ | `MercuryRadio` | Initial touch interface; needs device testing and polish |
+| tvOS 26+ | `MercuryRadio` | Initial focus/remote interface; needs device testing and polish |
+| visionOS 26+ | `MercuryRadio` | Native windowed SwiftUI interface; needs device testing and polish |
+| watchOS | Planned separate companion target | Controller planned; not implemented in this project yet |
 
-All three visual apps share the Swift Pandora service and Apple playback code. There is no command-line client. Earlier cross-platform experiments are available in Git history.
+The project follows [Apple’s multiplatform target configuration](https://developer.apple.com/documentation/xcode/configuring-a-multiplatform-app-target).
+There is **one app target and one shared scheme**, with platform-specific source,
+resource, and build settings. The Mac keeps its AppKit/SwiftUI panel interface,
+menu bar, Dock controls, AppleScript, Last.fm integration, and Sparkle updater.
+Other destinations use the Apple SwiftUI interface and share the same Pandora
+service, player, audio, credential storage, bundle identifier, and app version.
+Sparkle and Mac-only resources are included only in Mac builds. Mac Catalyst is
+not enabled; macOS uses the existing native Mac implementation.
 
 ## Build and run
 
-You need a Mac running **macOS 26 or later**, Xcode with the macOS 26 SDK and Swift 6 support, and a Pandora account that can access the service in your region.
+You need a Mac running **macOS 26 or later**, Xcode with Swift 6 support and the SDKs for the destinations you want to build, and a Pandora account that can access the service in your region.
 
 1. Clone the repository and open `MercuryRadio.xcodeproj`.
 2. Select the **MercuryRadio** scheme and **My Mac**.
@@ -137,8 +148,7 @@ You need a Mac running **macOS 26 or later**, Xcode with the macOS 26 SDK and Sw
 For a local development build, configure your Apple development team in Xcode’s Signing & Capabilities settings, then run:
 
 ```sh
-# Replace the placeholder with Mercury Radio's new repository URL when available.
-git clone YOUR_MERCURYRADIO_REPOSITORY_URL MercuryRadio
+git clone https://github.com/MercuryRadio/MercuryRadio.git
 cd MercuryRadio
 
 xcodebuild -project MercuryRadio.xcodeproj \
@@ -151,9 +161,28 @@ open "build/Build/Products/Debug/Mercury Radio.app"
 
 Use code signing for the app you run: macOS needs its signed bundle identity for features such as notification permission requests. `CODE_SIGNING_ALLOWED=NO` can be used for compile-only checks in a separate derived-data directory, but those bundles should not replace the signed app used for testing.
 
-To build the initial iPhone/iPad or Apple TV app, select its scheme and a matching simulator or configured device. Device builds require an Apple signing configuration.
+For every platform, select the **MercuryRadio** scheme, then choose the destination:
+My Mac, an iPhone/iPad simulator, an Apple TV simulator, or an Apple Vision Pro
+simulator. Device builds require an Apple signing configuration. The project was
+converted using Xcode 27.1; install the corresponding simulator runtimes to run
+those destinations.
 
-The first Mac build resolves the official Sparkle package for signed software updates. Release-feed configuration is documented in the [parity implementation notes](docs/hermes-parity-implementation.md).
+For simulator compilation without signing, replace the destination below with
+`generic/platform=tvOS Simulator` or `generic/platform=visionOS Simulator` as needed:
+
+```sh
+xcodebuild -project MercuryRadio.xcodeproj \
+  -scheme MercuryRadio -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath /tmp/mercury-ios-build CODE_SIGNING_ALLOWED=NO build
+```
+
+Simulator compilation does not establish live login, physical-device audio,
+background playback, complete platform-specific icons, or distribution readiness.
+The non-Mac interfaces remain starting points; the feature list and screenshots
+above describe the existing desktop app.
+
+Xcode resolves the official Sparkle package for signed Mac software updates; its framework is linked only on macOS. Release-feed configuration is documented in the [parity implementation notes](docs/hermes-parity-implementation.md).
 
 ## Manual proxy testing
 
@@ -216,8 +245,9 @@ Pandora password or private signing keys, and their inclusion does not establish
 Pandora authorization. Users sign in with their own accounts; remembered logins
 are stored in macOS Keychain.
 
-The independent app identity uses `app.mercuryradio.MercuryRadio` on Mac, with
-`.iOS` and `.tvOS` suffixes for the other apps. Saved credentials and preferences
+The app uses `app.mercuryradio.MercuryRadio` on every supported platform.
+The Mac identity is unchanged by target consolidation. Earlier development
+iOS/tvOS builds used `.iOS`/`.tvOS` suffixes and are separate installations. Saved credentials and preferences
 from earlier app identities are not migrated. Sign in again and reconfigure
 preferences as needed. Existing credentials and app containers are not deleted.
 
@@ -231,12 +261,12 @@ If sign-in times out during development, check connectivity and any pending macO
 
 ## Development
 
-The repository contains the native visual apps and their shared Swift code:
+The repository contains one multiplatform app target and its shared Swift code:
 
 | Path | Purpose |
 |---|---|
 | `MercuryRadio/` | Mac interface, shared service, playback, credentials, and assets |
-| `AppleApp/` | Initial iOS/iPadOS and tvOS interfaces and manifests |
+| `AppleApp/` | iOS/iPadOS, tvOS, and visionOS SwiftUI interface and manifests |
 | `Tests/` | Offline protocol, service, player, and window checks |
 | `scripts/` | Local builds/checks, icon rendering, and UI preview tools |
 | `versions/` | App and shared-service version metadata |

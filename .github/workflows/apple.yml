@@ -6,12 +6,14 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - name: Swift protocol, session, and player checks
+      - name: Swift and Mac regression checks
         run: |
           scripts/check-pandora.sh
           scripts/check-radio-service.sh
           scripts/check-player.sh
           scripts/check-stations.sh
+          scripts/check-panel-windows.sh
+          scripts/check-startup.sh
           scripts/check-parity.sh
           scripts/check-audio-proxy.sh
   app-builds:
@@ -22,10 +24,12 @@ jobs:
         include:
           - scheme: MercuryRadio
             destination: 'platform=macOS'
-          - scheme: MercuryRadioiOS
+          - scheme: MercuryRadio
             destination: 'generic/platform=iOS Simulator'
-          - scheme: MercuryRadiotvOS
+          - scheme: MercuryRadio
             destination: 'generic/platform=tvOS Simulator'
+          - scheme: MercuryRadio
+            destination: 'generic/platform=visionOS Simulator'
     steps:
       - uses: actions/checkout@v4
       - name: Build native Swift app

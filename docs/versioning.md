@@ -1,7 +1,19 @@
 # Apple versioning
 
-The macOS app remains at 1.0.0 (`versions/macos.xcconfig`). `versions/apple.json` records the shared Swift service and the macOS, iOS/iPadOS and tvOS app versions. `python3 scripts/metadata.py` reports them. iPhone and iPad share one iOS target and release.
+One `MercuryRadio` target now builds the native macOS, iOS/iPadOS, tvOS, and
+visionOS app. `versions/app.xcconfig` sets the shared app version to 1.1.0;
+`versions/apple.json` records `app` (1.1.0) and the shared Swift service `core`
+(0.2.0). `python3 scripts/metadata.py` reports that metadata. The build number
+remains 1. The 1.1.0 commit is local until explicitly pushed; no release tag is created.
 
-The shared service is 0.2.0 after the Hermes parity additions (genre browsing, song snoozing, quality selection, subscriber profiles, and refreshed-dislike recommendations). The initial iOS/iPadOS and tvOS targets remain at 0.1.0. Increment only the components that change. The macOS 1.0.0 release candidate and initial mobile versions are unchanged; the parity branch does not create a release tag.
+The earlier separate iOS/iPadOS and tvOS development targets were version 0.1.0
+and used bundle ID suffixes. All destinations now use
+`app.mercuryradio.MercuryRadio` and the same marketing version. The Mac bundle
+identity, Keychain service names, and on-disk preferences/history remain unchanged.
+Existing development installations of the suffixed mobile/TV apps are separate
+apps; their containers and credentials are not migrated or deleted.
 
-The CLI, its adapter version metadata, and the retired Rust C ABI are available only in Git history. The current product consists of the three native visual app targets and their shared Swift code.
+watchOS remains a planned separate companion target. It is not included in the
+current app target or represented as a shipping app version.
+
+Release changes are recorded in [CHANGELOG.md](../CHANGELOG.md).
