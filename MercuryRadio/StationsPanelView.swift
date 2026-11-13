@@ -162,10 +162,7 @@ private struct EditStationSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Edit Station").font(.headline)
             HStack(spacing: 12) {
-                AsyncImage(url: details?.station.artworkURL ?? station.artworkURL) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else { Image(systemName: "radio").font(.title).frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(.secondary) }
-                }.frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
+                MercuryArtworkImage(url: details?.station.artworkURL ?? station.artworkURL).frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
                         TextField("Station name", text: $name).textFieldStyle(.roundedBorder).focused($nameFocused)
@@ -323,9 +320,9 @@ struct StationsPanelView: View {
     @State private var removingStation: PandoraStation?
     @State private var isRemovingStation = false
     @State private var stationError: String?
-    private var selectedStation: PandoraStation? { player.stations.first { $0.id == selectedStationToken } }
+    private var selectedStation: PandoraStation? { player.visibleStations.first { $0.id == selectedStationToken } }
     private var stations: [PandoraStation] {
-        order.sorted(player.stations.filter { panels.search.isEmpty || $0.stationName.localizedCaseInsensitiveContains(panels.search) })
+        order.sorted(player.visibleStations.filter { panels.search.isEmpty || $0.displayName.localizedCaseInsensitiveContains(panels.search) })
     }
     private var status: String {
         if player.isLoading { return "Loading music…" }
@@ -334,7 +331,7 @@ struct StationsPanelView: View {
             if player.historyStatus == .loading { return "Loading recent history…" }
             if player.historyStatus == .unavailable { return "Recent history unavailable" }
         }
-        return "\(stations.count) of \(player.stations.count) stations"
+        return "\(stations.count) of \(player.visibleStations.count) stations"
     }
     private func playStation(_ token: String) {
         if token == player.stationToken { player.play() }
@@ -342,7 +339,7 @@ struct StationsPanelView: View {
     }
     private var compactStationSelection: Binding<String?> {
         Binding(get: {
-            guard let token = player.stationToken, player.stations.contains(where: { $0.stationToken == token }) else { return nil }
+            guard let token = player.stationToken, player.visibleStations.contains(where: { $0.stationToken == token }) else { return nil }
             return token
         }, set: { token in
             if let token { playStation(token) }
@@ -355,11 +352,11 @@ struct StationsPanelView: View {
                     PanelWindowButtons(panel: .stations).fixedSize()
                     Picker("Station", selection: compactStationSelection) {
                         if compactStationSelection.wrappedValue == nil { Text("Choose a station").tag(nil as String?) }
-                        ForEach(order.sorted(player.stations)) { station in
-                            Text(station.stationName).tag(station.stationToken as String?)
+                        ForEach(order.sorted(player.visibleStations)) { station in
+                            Text(station.displayName).tag(station.stationToken as String?)
                         }
                     }.pickerStyle(.menu).labelsHidden().controlSize(.small)
-                        .frame(maxWidth: .infinity).disabled(!player.connected || player.stations.isEmpty)
+                        .frame(maxWidth: .infinity).disabled(!player.connected || player.visibleStations.isEmpty)
                         .help("Change station").accessibilityLabel("Change station")
                     PanelDragHandle(panels: panels, panel: .stations, caption: "Stations window header", showsCaption: false)
                         .frame(width: 14, height: 28)
@@ -370,7 +367,7 @@ struct StationsPanelView: View {
         }
         .onAppear { selectedStationToken = player.stationToken }
         .onChange(of: player.stationToken) { _, token in selectedStationToken = token }
-        .onChange(of: player.stations.map(\.stationToken)) { _, tokens in
+        .onChange(of: player.visibleStations.map(\.stationToken)) { _, tokens in
             if let selectedStationToken, !tokens.contains(selectedStationToken) { self.selectedStationToken = nil }
         }
         .onChange(of: player.connected) { _, connected in
@@ -437,17 +434,10 @@ struct StationsPanelView: View {
                 } else {
                     List(stations, selection: $selectedStationToken) { station in
                         HStack(spacing: 10) {
-                            AsyncImage(url: station.artworkURL) { phase in
-                                if let image = phase.image { image.resizable().scaledToFill() }
-                                else {
-                                    Image(systemName: "radio").font(.system(size: 15)).foregroundStyle(.secondary)
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                        .background(Color.primary.opacity(0.06))
-                                }
-                            }.frame(width: 42, height: 42)
+                            MercuryArtworkImage(url: station.artworkURL).frame(width: 42, height: 42)
                                 .clipShape(RoundedRectangle(cornerRadius: 5))
                                 .accessibilityHidden(true)
-                            Text(station.stationName).font(.system(size: 13, weight: player.stationToken == station.stationToken ? .semibold : .regular))
+                            Text(station.displayName).font(.system(size: 13, weight: player.stationToken == station.stationToken ? .semibold : .regular))
                                 .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                             if player.stationToken == station.stationToken {
                                 Image(systemName: "speaker.wave.2.fill").font(.system(size: 12))

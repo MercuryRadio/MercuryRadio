@@ -6,6 +6,7 @@ import Foundation
 final class AVPlayerPlayback: AudioPlayback {
     private let player = AVPlayer()
     private let defaults: UserDefaults
+    private let activation: PlaybackActivation
     private var proxyLoader: AudioProxyLoader?
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
@@ -27,6 +28,11 @@ final class AVPlayerPlayback: AudioPlayback {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        #if os(iOS) || os(tvOS) || os(visionOS)
+        activation = PlaybackActivation(operation: { await PlaybackAudioSession.activate() })
+        #else
+        activation = PlaybackActivation()
+        #endif
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
@@ -36,34 +42,36 @@ final class AVPlayerPlayback: AudioPlayback {
     }
 
     isolated deinit {
+        activation.cancel()
         proxyLoader?.cancel()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) }
     }
 
-    private func activateAudio() -> Bool {
-        #if os(iOS) || os(tvOS) || os(visionOS)
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default)
-            try session.setActive(true)
-        } catch {
-            onFailure?("Could not activate audio playback. Please try again.")
-            return false
+    private func requestPlayback() {
+        guard shouldPlay, !isPreparing, let item = player.currentItem else { return }
+        activation.request { [weak self, weak item] in
+            guard let self, let item, self.player.currentItem === item,
+                  self.shouldPlay, !self.isPreparing, item.status != .failed else { return }
+            self.player.play()
+        } onFailure: { [weak self, weak item] in
+            guard let self, let item, self.player.currentItem === item, self.shouldPlay else { return }
+            self.shouldPlay = false
+            self.onFailure?("Could not activate audio playback. Please try again.")
         }
-        #endif
-        return true
     }
     func play() {
         shouldPlay = true
-        if !isPreparing, activateAudio() { player.play() }
+        requestPlayback()
     }
     func pause() {
+        activation.cancel()
         shouldPlay = false; player.pause()
         if !isPreparing { onProgress?(elapsed, duration, false) }
     }
     func clear() {
+        activation.cancel()
         shouldPlay = false; isPreparing = false; seekStarted = false
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -80,13 +88,12 @@ final class AVPlayerPlayback: AudioPlayback {
         if let timeObserver { player.removeTimeObserver(timeObserver); self.timeObserver = nil }
         onProgress = nil; onEnd = nil; onFailure = nil
         #if os(iOS) || os(tvOS) || os(visionOS)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        PlaybackAudioSession.deactivate()
         #endif
     }
     func start(_ url: URL) { start(url, at: 0) }
     func start(_ url: URL, at position: Double) {
         clear()
-        guard activateAudio() else { return }
         let item: AVPlayerItem
         let proxy = PandoraProxySettings.read(defaults)
         if defaults.bool(forKey: "proxyAudio"), proxy.mode != .system {
@@ -116,7 +123,7 @@ final class AVPlayerPlayback: AudioPlayback {
                             guard let self, self.player.currentItem === item else { return }
                             self.isPreparing = false
                             if finished {
-                                if self.shouldPlay { self.player.play() }
+                                if self.shouldPlay { self.requestPlayback() }
                             } else {
                                 self.onFailure?("The saved playback position could not be restored.")
                             }
@@ -140,9 +147,70 @@ final class AVPlayerPlayback: AudioPlayback {
             }
         }
         player.volume = Float(volume)
-        if !isPreparing { player.play() }
+        if !isPreparing { requestPlayback() }
     }
 }
+
+/// Guards asynchronous audio activation independently of AVPlayer. Canceling a
+/// request invalidates even a completion from an API that ignores cancellation.
+@MainActor
+final class PlaybackActivation {
+    private let operation: (@Sendable () async -> Bool)?
+    private var task: Task<Void, Never>?
+    private var generation = 0
+
+    init(operation: (@Sendable () async -> Bool)? = nil) { self.operation = operation }
+    isolated deinit { task?.cancel() }
+
+    func cancel() {
+        generation += 1
+        task?.cancel(); task = nil
+    }
+
+    func request(onReady: @escaping @MainActor () -> Void,
+                 onFailure: @escaping @MainActor () -> Void) {
+        cancel()
+        guard let operation else { onReady(); return } // Mac has no AVAudioSession.
+        let attempt = generation
+        task = Task { @MainActor [weak self] in
+            guard !Task.isCancelled else { return }
+            let success = await operation()
+            guard !Task.isCancelled, let self, self.generation == attempt else { return }
+            self.task = nil
+            if success { onReady() } else { onFailure() }
+        }
+    }
+}
+
+#if os(iOS) || os(tvOS) || os(visionOS)
+/// The serial queue also orders shutdown behind any pending activation. Both
+/// category changes and activation can block, so neither runs on the UI thread.
+/// This path supports iOS/tvOS/visionOS 26 as well as newer systems.
+private nonisolated enum PlaybackAudioSession {
+    private static let queue = DispatchQueue(label: "app.mercuryradio.audio-session", qos: .userInitiated)
+
+    static func activate() async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                do {
+                    let session = AVAudioSession.sharedInstance()
+                    if session.category != .playback || session.mode != .default {
+                        try session.setCategory(.playback, mode: .default)
+                    }
+                    try session.setActive(true)
+                    continuation.resume(returning: true)
+                } catch { continuation.resume(returning: false) }
+            }
+        }
+    }
+
+    static func deactivate() {
+        queue.async {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+}
+#endif
 
 /// Byte-range accounting for servers that ignore Range and return a full body.
 /// Chunks are forwarded as they arrive; no whole-song buffer or disk cache.

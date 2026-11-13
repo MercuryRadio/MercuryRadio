@@ -3,8 +3,8 @@ import UserNotifications
 
 struct PlaybackFeatureSettings: View {
     @AppStorage("audioQuality") private var quality = PandoraAudioQuality.high.rawValue
-    @AppStorage("pauseOnLock") private var lock = false
-    @AppStorage("pauseOnScreensaver") private var screensaver = false
+    @AppStorage("pauseOnDisplaySleep") private var displaySleep = false
+    @AppStorage("pauseOnUserSwitch") private var userSwitch = false
     @AppStorage("resumeAfterInterruption") private var resume = false
     @AppStorage("songNotifications") private var notifications = false
     @AppStorage("notifyResumedPlayback") private var resumed = false
@@ -20,10 +20,10 @@ struct PlaybackFeatureSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Interruptions") {
-                Toggle("Pause when the screen locks", isOn: $lock)
-                Toggle("Pause when the screensaver starts", isOn: $screensaver)
-                Toggle("Resume after waking or unlocking", isOn: $resume)
-                Text("System sleep pauses playback. Automatic resume happens only when Mercury paused it and you haven't changed playback since.")
+                Toggle("Pause when displays sleep", isOn: $displaySleep)
+                Toggle("Pause when switching users", isOn: $userSwitch)
+                Toggle("Resume after waking or returning", isOn: $resume)
+                Text("System sleep always pauses playback. Display sleep and switching users are separate options; locking the screen or starting a screensaver alone does not trigger them. Automatic resume happens only when Mercury paused it and you haven't changed playback since.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Notifications") {
@@ -44,7 +44,9 @@ struct PlaybackFeatureSettings: View {
                 })).disabled(requestingPermission)
                 Toggle("Also notify when playback resumes", isOn: $resumed).disabled(!notifications)
                 if let permissionStatus { Text(permissionStatus).font(.caption).foregroundStyle(.secondary) }
-                Link("Notification Settings…", destination: URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+                MercurySystemSettingsButton()
+                Text("In System Settings, choose Notifications → Mercury Radio.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)
     }

@@ -52,6 +52,7 @@ final class RadioSession {
         let stationToken: String?
         let playedAt: Date
         var rating: SongRating
+        var updatedAt: Date? = nil
         init(id: UUID, track: PandoraTrack, station: String, stationToken: String? = nil, playedAt: Date = Date(), rating: SongRating? = nil) {
             self.id = id; self.track = PandoraHistorySong(track); self.station = station
             self.stationToken = track.originStationToken ?? stationToken; self.playedAt = playedAt
@@ -266,7 +267,7 @@ final class RadioSession {
         stationRevision += 1
         state.stations.removeAll { $0.id == station.id }
         state.stations.append(station)
-        if state.stationToken == station.id { state.station = station.stationName }
+        if state.stationToken == station.id { state.station = station.displayName }
         publish()
         return station
     }
@@ -385,7 +386,7 @@ final class RadioSession {
         }
         state.currentTrack = nil; state.playbackID = nil; state.liked = false
         currentTrackCanResume = false
-        state.stationToken = station.stationToken; state.station = station.stationName; state.selection = .loading
+        state.stationToken = station.stationToken; state.station = station.displayName; state.selection = .loading
         playbackPosition = 0; playbackDuration = 0; state.resumePosition = nil; state.resumeDuration = nil
         if let resume, resume.stationToken == station.id, let track = resume.track,
            let id = resume.playbackID, resume.queue.count <= 50,
@@ -512,7 +513,7 @@ final class RadioSession {
               let id = state.playbackID, recordedPlaybackID != id else { return }
         recordedPlaybackID = id
         let origin = track.originStationToken ?? state.stationToken
-        let stationName = state.stations.first(where: { $0.id == origin })?.stationName ?? state.station
+        let stationName = state.stations.first(where: { $0.id == origin })?.displayName ?? state.station
         state.playbackHistory.append(PlaybackEntry(id: id, track: track, station: stationName, stationToken: origin,
                                                   playedAt: historyNow(), rating: state.liked ? .up : SongRating(rawValue: track.rating)))
         state.playbackHistory = Array(state.playbackHistory.suffix(Self.historyLimit))
@@ -589,6 +590,34 @@ final class RadioSession {
     func genreStations() async throws -> [PandoraGenreCategory] {
         try await stationRequest { try await pandora.genreStations() }
     }
+    var historyAccountIdentifier: String? { state.connected ? historyAccount : nil }
+
+    /// Merge playback occurrences, preserving repeated plays of the same song.
+    /// Old archives have no updatedAt; their playback date is the initial version.
+    static func mergedHistory(_ local: [PlaybackEntry], _ remote: [PlaybackEntry]) -> [PlaybackEntry] {
+        var entries: [UUID: PlaybackEntry] = [:]
+        for entry in local + remote {
+            if let previous = entries[entry.id] {
+                let previousDate = previous.updatedAt ?? previous.playedAt
+                let incomingDate = entry.updatedAt ?? entry.playedAt
+                guard incomingDate > previousDate ||
+                    (incomingDate == previousDate && entry.rating.rawValue > previous.rating.rawValue) else { continue }
+            }
+            entries[entry.id] = entry
+        }
+        return Array(entries.values.sorted {
+            $0.playedAt == $1.playedAt ? $0.id.uuidString < $1.id.uuidString : $0.playedAt < $1.playedAt
+        }.suffix(historyLimit))
+    }
+
+    func mergePlaybackHistory(_ entries: [PlaybackEntry], account: String) {
+        guard historyAccountIdentifier == account else { return }
+        let merged = Self.mergedHistory(state.playbackHistory, entries)
+        guard merged != state.playbackHistory else { return }
+        state.playbackHistory = merged
+        saveHistory(); publish()
+    }
+
     private func saveHistory() {
         guard let historyAccount, let historyStore else { return }
         do { try historyStore.save(state.playbackHistory, account: historyAccount); state.historyStorageError = nil }
@@ -597,6 +626,7 @@ final class RadioSession {
     private func updateHistoryRating(track: String, station: String, rating: SongRating, feedbackID: String?) {
         for index in state.playbackHistory.indices where state.playbackHistory[index].track.token == track && state.playbackHistory[index].stationToken == station {
             state.playbackHistory[index].rating = rating
+            state.playbackHistory[index].updatedAt = historyNow()
             state.playbackHistory[index].track.feedbackID = feedbackID
         }
         saveHistory(); publish()

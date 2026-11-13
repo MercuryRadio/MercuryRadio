@@ -54,6 +54,8 @@
 				"708BCDC9A939451CC682E27B",
 				"7BACE06B3B9861707A6C2C9E",
 				"5869B3E78C78A141C42D8405",
+				"C20000000000000000000002",
+				"C30000000000000000000002",
 			);
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};
@@ -160,6 +162,7 @@
 					"@executable_path/../Frameworks",
 				);
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=macosx*]" = "AppIcon";
+				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=iphone*]" = "AppIcon";
 				"SDKROOT" = "auto";
 				"SUPPORTED_PLATFORMS" = "macosx iphoneos iphonesimulator appletvos appletvsimulator xros xrsimulator";
 				"SUPPORTS_MACCATALYST" = "NO";
@@ -172,6 +175,8 @@
 				"TARGETED_DEVICE_FAMILY[sdk=appletv*]" = "3";
 				"TARGETED_DEVICE_FAMILY[sdk=xr*]" = "7";
 				"INFOPLIST_FILE[sdk=iphone*]" = "AppleApp/iOS-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = "$(MERCURY_IOS_ENTITLEMENTS)";
+				"MERCURY_IOS_ENTITLEMENTS" = "AppleApp/CarPlay.entitlements";
 				"INFOPLIST_FILE[sdk=appletv*]" = "AppleApp/tvOS-Info.plist";
 				"INFOPLIST_FILE[sdk=xr*]" = "AppleApp/visionOS-Info.plist";
 				"LD_RUNPATH_SEARCH_PATHS" = (
@@ -181,7 +186,7 @@
 				"ENABLE_APP_SANDBOX" = "NO";
 				"ENABLE_HARDENED_RUNTIME" = "NO";
 				"ASSETCATALOG_COMPILER_APPICON_NAME" = "";
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*]" = "YES";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*]" = "NO";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=appletv*]" = "YES";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=xr*]" = "YES";
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphone*]" = "YES";
@@ -231,6 +236,10 @@
 				"AE91AF7A4C4022214E359F85",
 				"15AEC8DEA6E6EA4A1FCE9222",
 				"5BB054452FFD6C4F00932DE0",
+				"C10000000000000000000001",
+				"C40000000000000000000001",
+				"C20000000000000000000001",
+				"C20000000000000000000003",
 			);
 		};
 		"5BB0544E2FFD6C5000932DE0" = {
@@ -336,6 +345,7 @@
 					"@executable_path/../Frameworks",
 				);
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=macosx*]" = "AppIcon";
+				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=iphone*]" = "AppIcon";
 				"SDKROOT" = "auto";
 				"SUPPORTED_PLATFORMS" = "macosx iphoneos iphonesimulator appletvos appletvsimulator xros xrsimulator";
 				"SUPPORTS_MACCATALYST" = "NO";
@@ -348,6 +358,8 @@
 				"TARGETED_DEVICE_FAMILY[sdk=appletv*]" = "3";
 				"TARGETED_DEVICE_FAMILY[sdk=xr*]" = "7";
 				"INFOPLIST_FILE[sdk=iphone*]" = "AppleApp/iOS-Info.plist";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphone*]" = "$(MERCURY_IOS_ENTITLEMENTS)";
+				"MERCURY_IOS_ENTITLEMENTS" = "AppleApp/CarPlay.entitlements";
 				"INFOPLIST_FILE[sdk=appletv*]" = "AppleApp/tvOS-Info.plist";
 				"INFOPLIST_FILE[sdk=xr*]" = "AppleApp/visionOS-Info.plist";
 				"LD_RUNPATH_SEARCH_PATHS" = (
@@ -357,7 +369,7 @@
 				"ENABLE_APP_SANDBOX" = "NO";
 				"ENABLE_HARDENED_RUNTIME" = "NO";
 				"ASSETCATALOG_COMPILER_APPICON_NAME" = "";
-				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*]" = "YES";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphone*]" = "NO";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=appletv*]" = "YES";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=xr*]" = "YES";
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphone*]" = "YES";
@@ -385,6 +397,8 @@
 				"F316DBA1634B78575926757A",
 				"8282D855377AB81E62F75E14",
 				"EB8EF29DC5E44562D83B6675",
+				"C10000000000000000000002",
+				"C40000000000000000000002",
 			);
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};
@@ -412,6 +426,9 @@
 				"TargetAttributes" = {
 					"5BB054432FFD6C4F00932DE0" = {
 						"CreatedOnToolsVersion" = "26.6";
+                        "SystemCapabilities" = {
+                            "com.apple.iCloud" = { "enabled" = "1"; };
+                        };
 					};
 				};
 			};
@@ -673,9 +690,6 @@
 		"56374B2776F4059B302398AD" = {
 			"isa" = "PBXBuildFile";
 			"fileRef" = "66C00EAF6FF182CD64D56862";
-			"platformFilters" = (
-				"macos",
-			);
 		};
 		"E906D699990B5C361EA1F358" = {
 			"isa" = "PBXFileReference";
@@ -858,6 +872,7 @@
 				"146B6D02DF37C931F9A3B22B",
 				"D2C8E8C3F82F10C16F49895F",
 				"F34498FD6889653FBC6BBD45",
+				"C30000000000000000000001",
 				"32FECB4A82FF8554E2B7818F",
 				"D7B8994A8ABE2D1E79CFD791",
 				"E452B71CC53B5192464FCA0F",
@@ -907,6 +922,7 @@
 			"children" = (
 				"C14547D8A02678393DC439F9",
 				"19E78CCFBD8CB1A4EB84A154",
+				"C30000000000000000000003",
 				"F4FD7F9FE524FFFD1BD48B3F",
 				"433FB90426DA9CA69651D946",
 			);
@@ -918,6 +934,24 @@
 			"sourceTree" = "SOURCE_ROOT";
 			"lastKnownFileType" = "text.xcconfig";
 		};
+		"C10000000000000000000001" = {
+			"isa" = "PBXFileReference";
+			"path" = "MercuryRadio/Branding.xcassets";
+			"sourceTree" = "SOURCE_ROOT";
+			"lastKnownFileType" = "folder.assetcatalog";
+		};
+		"C10000000000000000000002" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "C10000000000000000000001";
+		};
+		"C20000000000000000000001" = { "isa" = "PBXFileReference"; "path" = "AppleApp/MercuryCarPlay.swift"; "sourceTree" = "SOURCE_ROOT"; "lastKnownFileType" = "sourcecode.swift"; };
+		"C20000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "C20000000000000000000001"; "platformFilters" = ("ios"); };
+		"C20000000000000000000003" = { "isa" = "PBXFileReference"; "path" = "AppleApp/CarPlay.entitlements"; "sourceTree" = "SOURCE_ROOT"; "lastKnownFileType" = "text.plist.entitlements"; };
+        "C30000000000000000000001" = { "isa" = "PBXFileReference"; "path" = "MercuryRadio/Player/HistorySync.swift"; "sourceTree" = "SOURCE_ROOT"; "lastKnownFileType" = "sourcecode.swift"; };
+        "C30000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "C30000000000000000000001"; };
+        "C30000000000000000000003" = { "isa" = "PBXFileReference"; "path" = "AppleApp/Cloud.entitlements"; "sourceTree" = "SOURCE_ROOT"; "lastKnownFileType" = "text.plist.entitlements"; };
+		"C40000000000000000000001" = { "isa" = "PBXFileReference"; "path" = "MercuryRadio/iOSIcons.xcassets"; "sourceTree" = "SOURCE_ROOT"; "lastKnownFileType" = "folder.assetcatalog"; };
+		"C40000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "C40000000000000000000001"; "platformFilters" = ("ios"); };
 	};
 	"rootObject" = "5BB0543C2FFD6C4F00932DE0";
 }

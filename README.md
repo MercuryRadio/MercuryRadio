@@ -53,6 +53,26 @@ Screenshots show the current native macOS views with fictional sample music data
 The following describes the primary Mac interface. Other platforms currently
 provide sign-in, station selection, playback, and rating controls.
 
+iPad has one side panel with **Stations** and **Song History** tabs beside the
+main player. Choose **Settings → iPad Layout → Panel position** to place it on
+the left or right; the choice is remembered on that device. The sidebar button
+shows or hides the panel; use its tabs to switch between stations and history. In narrow iPad windows, the panel opens as a sheet with a Done button.
+iPhone retains its separate player and station screens. The iPad player fits the
+complete album cover to its available canvas in portrait or landscape, with
+letterboxing when needed. Playback controls and song information float above it
+using native Liquid Glass. Tap the artwork outside the controls to hide them,
+and tap again to bring them back. Album-derived ambient colors gently drift in
+the surrounding space; Reduce Motion keeps the background still.
+
+On iPhone and iPad, pull down in **Stations** to reveal search. On iPad,
+the search field appears below the Stations/Song History tabs. Search for an
+artist or song and tap **+** to add a Pandora station and start playing it. Once
+playback starts, the main player opens automatically. Swipe left on a station
+and choose **Remove**, or touch and hold for the same action. A centered alert
+asks you to confirm. Confirming removal
+deletes the station from your Pandora account across devices; removing the
+playing station also stops its playback. QuickMix cannot be removed.
+
 ### Listen
 
 - Stream Pandora stations directly with native AVPlayer playback.
@@ -61,7 +81,9 @@ provide sign-in, station selection, playback, and rating controls.
 - Use system media controls and Now Playing metadata, including album artwork.
 - Snooze a song with **Tired of This Song**, without giving it a thumbs down.
 - Choose High, Medium, or Low stream quality; subscriber accounts try the desktop profile with a fallback to the standard login.
-- Optionally pause on screen lock/screensaver and resume after an interruption.
+- Pause on system sleep, optionally pause when displays sleep or you switch users,
+  and optionally resume when those interruptions end. Screen locking or starting
+  a screensaver alone does not trigger these options.
 - Enable native song notifications with artwork and Skip/Thumbs actions.
 - See album artwork, song title, artist, album, and elapsed/total time.
 - Click album artwork to open a full-size preview, and open available song, artist, album, and station pages on Pandora.
@@ -77,7 +99,8 @@ provide sign-in, station selection, playback, and rating controls.
 - Create stations from artist/song searches or browse Pandora’s genre categories.
 - Rename stations, add or remove artist/song seeds, and review or remove station feedback in the full station editor.
 - Delete stations with confirmation, and refresh changes made on Pandora.
-- Play your existing Shuffle/QuickMix station when it is available in your account.
+- Play your existing **QuickMix (Shuffle Stations)** mix when it is available in your account.
+- Show or hide QuickMix in Mac Settings → General → Stations or iPhone gear menu → Settings → Stations. It is shown by default; hiding it does not delete the mix or stop playback.
 
 ### Explore Song Info
 
@@ -112,8 +135,17 @@ The Player has a fixed expanded size. Stations and Song Info are resizable. Song
 
 ### Keep your login and history local
 
-- Optionally remember your Pandora login in **macOS Keychain**.
+- Optionally remember your Pandora login in **Apple Keychain**. On iPhone and iPad,
+  Mercury automatically tries that saved login once per app launch. If sign-in
+  fails or you cancel it, you can sign in manually; signing out removes the saved login.
 - Store listening history separately for each account.
+- Optionally sync the newest 500 history entries between Mac and iPhone with
+  iCloud. **Off by default on every device**; enable **Sync song history with
+  iCloud** in Mac Settings → General → Song History, or the iPhone player’s
+  gear menu → Settings. Both devices need the same iCloud and Pandora accounts.
+- Turning sync off keeps local history and leaves previously synced iCloud data
+  in place. Playback and local history continue working without iCloud.
+- Developer setup and two-device validation: [iCloud history sync](docs/icloud-history.md).
 - Keep passwords and login tokens out of preferences and the song-history archive.
 - Stop playback and remove the saved app login when signing out.
 
@@ -184,6 +216,38 @@ above describe the existing desktop app.
 
 Xcode resolves the official Sparkle package for signed Mac software updates; its framework is linked only on macOS. Release-feed configuration is documented in the [parity implementation notes](docs/hermes-parity-implementation.md).
 
+## CarPlay (iPhone)
+
+Launching Mercury from the car initializes its saved-login flow without opening
+the phone app first. Saved credentials require an unlocked iPhone; if needed,
+unlock the phone and the pending startup sign-in continues automatically.
+Missing or rejected credentials still require signing in on the phone.
+
+The iOS app includes an initial CarPlay audio integration: station browsing and
+refresh, Now Playing title/artist/album/artwork, play/pause, skip, and thumbs-up/
+down controls. The car and phone use the same player and account session.
+Account setup and station management stay on the iPhone. The car display never
+asks for a password. Restoring playback after a saved login follows the existing
+autoplay-last-station preference.
+
+**Apple approval required:** A dedicated CarPlay app requires Apple's approved
+`com.apple.developer.carplay-audio` entitlement and a matching signing profile.
+Adding the source code does not grant approval or make the app appear in a car.
+See [Apple's CarPlay program](https://developer.apple.com/carplay/) and
+[request access](https://developer.apple.com/contact/carplay/).
+
+The entitlement is **off by default** so normal iOS builds continue to sign
+without requesting an unapproved capability. After Apple approves this app ID,
+set the target's user-defined build setting `MERCURY_IOS_ENTITLEMENTS` to
+`AppleApp/CarPlay.entitlements` for the approved iOS configuration and use a
+matching provisioning profile. Mac, tvOS, and visionOS builds do not request
+this entitlement. No account changes, entitlement request, or profile creation
+are performed by the project scripts.
+
+See [CarPlay implementation and testing](docs/carplay.md) for verification and
+remaining device requirements. CarPlay simulator/vehicle behavior is not yet
+validated; this is an initial implementation, not a released CarPlay app.
+
 ## Manual proxy testing
 
 For a temporary local proxy that forwards real Pandora HTTPS traffic, run:
@@ -243,7 +307,7 @@ The legacy Pandora partner profiles and protocol encryption keys adapted from
 Hermes remain part of the client. They are shared protocol values, not a user's
 Pandora password or private signing keys, and their inclusion does not establish
 Pandora authorization. Users sign in with their own accounts; remembered logins
-are stored in macOS Keychain.
+are stored in Apple Keychain.
 
 The app uses `app.mercuryradio.MercuryRadio` on every supported platform.
 The Mac identity is unchanged by target consolidation. Earlier development

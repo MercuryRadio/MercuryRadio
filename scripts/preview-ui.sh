@@ -11,7 +11,7 @@ xcrun swiftc -target "$target_arch-apple-macos26.0" -parse-as-library -swift-ver
   MercuryRadio/MercuryScripting.swift MercuryRadio/MercuryUpdater.swift MercuryRadio/MacPlaybackIntegration.swift MercuryRadio/MacFeatureSettings.swift MercuryRadio/LastFM.swift \
   MercuryRadio/AppPresence.swift MercuryRadio/AppearanceSettingsView.swift MercuryRadio/Player/MercuryTheme.swift \
   MercuryRadio/Services/RadioSession.swift MercuryRadio/Audio/AudioPlayback.swift MercuryRadio/Audio/AVPlayerPlayback.swift \
-  MercuryRadio/Player/PlayerModel.swift MercuryRadio/Pandora/PandoraClient.swift MercuryRadio/Pandora/PandoraCredentials.swift \
+  MercuryRadio/Player/PlayerModel.swift MercuryRadio/Player/HistorySync.swift MercuryRadio/Pandora/PandoraClient.swift MercuryRadio/Pandora/PandoraCredentials.swift \
   Tests/UIPreviewApp.swift -o "$work/Mercury Radio UI Preview.app/Contents/MacOS/MercuryUIPreview"
 cat > "$work/Mercury Radio UI Preview.app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict>

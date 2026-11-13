@@ -12,9 +12,18 @@ struct AuthenticationView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Sign in to Pandora").font(.system(size: 22, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-                Text("Sign in with your Pandora account to start listening.")
-                    .font(.callout).foregroundStyle(.secondary)
+                VStack(spacing: 6) {
+                    Image("MercuryLogo")
+                        .resizable().scaledToFit().frame(width: 64, height: 64)
+                        .accessibilityHidden(true)
+                    Text("Mercury Radio")
+                        .font(.system(size: 24, weight: .bold))
+                    Text("Sign in to Pandora")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 8)
                 Text("Email").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 TextField("Email", text: $panels.loginEmail).textContentType(.username).focused($focusEmail)
                     .disabled(player.isLoggingIn)

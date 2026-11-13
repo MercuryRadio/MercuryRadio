@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreGraphics
 
 enum MercuryTheme {
     static let accent = Color.accentColor
@@ -34,6 +35,40 @@ nonisolated enum MercuryArtwork {
         path.addCurve(to: CGPoint(x: 550, y: 500), control1: CGPoint(x: 756, y: 480), control2: CGPoint(x: 650, y: 520))
         path.closeSubpath()
         return path.applying(placement)
+    }
+}
+
+/// A missing URL is a separate view, and a new URL gets a fresh loader, so a
+/// previous successful AsyncImage phase cannot leak into a different song.
+struct MercuryArtworkImage: View {
+    let url: URL?
+    var contentMode: ContentMode = .fill
+
+    var body: some View {
+        Group {
+            if let url {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image { image.resizable().aspectRatio(contentMode: contentMode) }
+                    else { MercuryArtworkPlaceholder() }
+                }.id(url)
+            } else { MercuryArtworkPlaceholder() }
+        }
+    }
+}
+
+/// Shared artwork fallback: the original logo silhouette in two adaptive tones.
+/// The caller clips it to the same rounded square as the loaded artwork.
+struct MercuryArtworkPlaceholder: View {
+    var body: some View {
+        GeometryReader { geometry in
+            let edge = min(geometry.size.width, geometry.size.height)
+            ZStack {
+                Rectangle().fill(.quaternary)
+                MercuryLogoContour().fill(.secondary)
+                    .frame(width: edge * 0.9, height: edge * 0.9)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }.accessibilityHidden(true)
     }
 }
 
@@ -362,6 +397,53 @@ private nonisolated struct MercuryDropletReflection: Shape {
         path.addCurve(to: p(0.10, 0.685), control1: p(0.37, 0.99), control2: p(0.18, 0.885))
         path.closeSubpath()
         return path
+    }
+}
+#endif
+
+#if os(iOS)
+/// Small, deterministic color samples; no full-resolution filters or per-frame
+/// image decoding. Premultiplied transparent pixels do not darken the palette.
+nonisolated enum MercuryArtworkPalette {
+    static let fallback: [SIMD3<Double>] = [
+        .init(0.10, 0.16, 0.22), .init(0.12, 0.10, 0.20),
+        .init(0.08, 0.19, 0.18), .init(0.12, 0.13, 0.18)
+    ]
+    static func samples(from image: CGImage) -> [SIMD3<Double>] {
+        let edge = 32
+        var pixels = [UInt8](repeating: 0, count: edge * edge * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: edge, height: edge,
+                                          bitsPerComponent: 8, bytesPerRow: edge * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: edge, height: edge))
+            return true
+        }
+        guard drawn else { return fallback }
+        var sums = [SIMD3<Double>](repeating: .zero, count: 4)
+        var weights = [Double](repeating: 0, count: 4)
+        for y in 0..<edge {
+            for x in 0..<edge {
+                let offset = (y * edge + x) * 4
+                let alpha = Double(pixels[offset + 3])
+                guard alpha > 32 else { continue }
+                let rgb = SIMD3(Double(pixels[offset]) / alpha,
+                                Double(pixels[offset + 1]) / alpha,
+                                Double(pixels[offset + 2]) / alpha)
+                let high = max(rgb.x, rgb.y, rgb.z), low = min(rgb.x, rgb.y, rgb.z)
+                let weight = (alpha / 255) * (1 + 2 * (high - low))
+                let quadrant = (x < edge / 2 ? 0 : 1) + (y < edge / 2 ? 0 : 2)
+                sums[quadrant] += rgb * weight
+                weights[quadrant] += weight
+            }
+        }
+        return (0..<4).map { index in
+            guard weights[index] > 0 else { return fallback[index] }
+            let rgb = sums[index] / weights[index]
+            return SIMD3(max(0.04, min(1, rgb.x)), max(0.04, min(1, rgb.y)), max(0.04, min(1, rgb.z)))
+        }
     }
 }
 #endif

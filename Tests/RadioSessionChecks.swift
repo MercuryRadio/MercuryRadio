@@ -339,6 +339,7 @@ struct RadioSessionChecks {
         restored.signIn(email: "history-account", password: "fixture")
         try await test.wait("restored history login", until: { restored.state.connected })
         var previouslyRated = previous; previouslyRated.rating = .up
+        previouslyRated.updatedAt = Date(timeIntervalSince1970: 1700000000)
         previouslyRated.track.feedbackID = "feedback:one:one-1:true"
         try test.check(restored.state.playbackHistory.count == 2 && restored.state.playbackHistory[0] == previouslyRated
             && restored.state.currentTrack == nil && restoredAPI.playlistCalls.isEmpty, "A fresh session restores metadata, dates, original station, and rating without restarting old music")

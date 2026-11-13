@@ -1,10 +1,12 @@
 # Apple versioning
 
 One `MercuryRadio` target now builds the native macOS, iOS/iPadOS, tvOS, and
-visionOS app. `versions/app.xcconfig` sets the shared app version to 1.1.0;
-`versions/apple.json` records `app` (1.1.0) and the shared Swift service `core`
+visionOS app. `versions/app.xcconfig` sets the shared app version to 1.2.0;
+`versions/apple.json` records `app` (1.2.0) and the shared Swift service `core`
 (0.2.0). `python3 scripts/metadata.py` reports that metadata. The build number
-remains 1. The 1.1.0 commit is local until explicitly pushed; no release tag is created.
+remains 1. The 1.2.0 snapshot is recorded in a local commit and `v1.2.0` tag.
+Neither is pushed until explicitly requested; this does not create a GitHub
+Release.
 
 The earlier separate iOS/iPadOS and tvOS development targets were version 0.1.0
 and used bundle ID suffixes. All destinations now use

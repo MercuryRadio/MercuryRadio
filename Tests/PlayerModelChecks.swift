@@ -19,6 +19,21 @@ private final class TestAudio: AudioPlayback {
     func clear() { clearCount += 1; canResume = false; onProgress?(0, 0, false) }
 }
 
+@MainActor
+private final class TestHistorySync: HistorySyncing {
+    var calls: [String] = []
+    var remote: [RadioSession.PlaybackEntry] = []
+    var pending: CheckedContinuation<[RadioSession.PlaybackEntry], Error>?
+    var delay = false
+    var fail = false
+    func synchronize(account: String, entries: [RadioSession.PlaybackEntry]) async throws -> [RadioSession.PlaybackEntry] {
+        calls.append(account)
+        if delay { return try await withCheckedThrowingContinuation { pending = $0 } }
+        if fail { throw URLError(.notConnectedToInternet) }
+        return RadioSession.mergedHistory(entries, remote)
+    }
+}
+
 @main
 struct PlayerModelChecks {
     @MainActor static func main() async throws {
@@ -31,6 +46,33 @@ struct PlayerModelChecks {
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(Double.nan, forKey: "pandoraVolume")
         let model = PlayerModel(session: session, audio: audio, defaults: defaults)
+        try test.check(model.stationOrder == .recentlyPlayed, "Station sorting defaults to Recently Played")
+        model.stations = [
+            PandoraStation(stationToken: "z", stationName: "Zulu", addedAt: Date(timeIntervalSince1970: 2), lastPlayedAt: Date(timeIntervalSince1970: 1)),
+            PandoraStation(stationToken: "a", stationName: "Alpha", addedAt: Date(timeIntervalSince1970: 1), lastPlayedAt: Date(timeIntervalSince1970: 2))
+        ]
+        for (order, expected) in [(StationOrder.nameAscending, ["a", "z"]), (.nameDescending, ["z", "a"]),
+                                  (.newest, ["z", "a"]), (.oldest, ["a", "z"]), (.recentlyPlayed, ["a", "z"])] {
+            model.setStationOrder(order)
+            try test.check(model.orderedStations.map(\.id) == expected, "Shared station order: \(order.title)")
+        }
+        model.setStationOrder(.nameDescending)
+        let restoredSort = PlayerModel(session: RadioSession(pandora: RadioTestAPI()), audio: TestAudio(), defaults: defaults)
+        try test.check(restoredSort.stationOrder == .nameDescending, "Station sorting persists across launches")
+        try test.check(audio.started.isEmpty, "Changing station sort order does not start playback")
+        let quickMix = PandoraStation(stationToken: "mix", stationName: "QuickMix", isQuickMix: true)
+        try test.check(model.showQuickMix, "QuickMix is visible by default")
+        try test.check(quickMix.displayName == "QuickMix (Shuffle Stations)", "QuickMix has the explanatory display label")
+        try test.check(PandoraStation(stationToken: "regular", stationName: "Regular Radio").displayName == "Regular Radio", "Regular station names stay unchanged")
+        model.stations = [quickMix, PandoraStation(stationToken: "regular", stationName: "Regular Radio")]
+        model.setShowQuickMix(false)
+        try test.check(model.visibleStations.map(\.id) == ["regular"] && model.stations.count == 2,
+                       "Hiding QuickMix filters the list without removing the Pandora station")
+        let hiddenQuickMix = PlayerModel(session: RadioSession(pandora: RadioTestAPI()), audio: TestAudio(), defaults: defaults)
+        try test.check(!hiddenQuickMix.showQuickMix, "QuickMix visibility persists across launches")
+        model.setShowQuickMix(true)
+        try test.check(model.visibleStations.count == 2 && audio.started.isEmpty, "Showing QuickMix restores it without changing playback")
+        model.stations = []
         try test.check(model.title == "Welcome to Mercury Radio" && !model.connected, "Initial presentation is unchanged")
         try test.check(model.volume == 0.5 && audio.volume == 0.5, "Invalid saved volume falls back to the default")
         model.play()
@@ -281,6 +323,92 @@ struct PlayerModelChecks {
         try await Task.sleep(for: .milliseconds(20))
         try test.check(quittingAudio.started.isEmpty && !quittingAudio.canResume,
                        "A playlist completing after shutdown cannot restart audio")
+        // iCloud is opt-in on each device; these tests use an injected service,
+        // never the real container or an Apple account.
+        let syncAPI = RadioTestAPI()
+        let syncStore = MemoryPlaybackHistoryStore()
+        let syncSession = RadioSession(pandora: syncAPI, historyStore: syncStore)
+        let syncAudio = TestAudio()
+        let syncService = TestHistorySync()
+        let syncDefaults = UserDefaults(suiteName: suite + ".sync")!
+        defer { syncDefaults.removePersistentDomain(forName: suite + ".sync") }
+        syncDefaults.set(false, forKey: "autoplayLastStation")
+        let syncModel = PlayerModel(session: syncSession, audio: syncAudio, defaults: syncDefaults, historySync: syncService)
+        syncSession.signIn(email: "sync-one", password: "fixture")
+        try await test.wait("sync fixture login", until: { syncModel.connected })
+        syncModel.syncHistoryNow()
+        try await Task.sleep(for: .milliseconds(350))
+        try test.check(!syncModel.historySyncEnabled && syncService.calls.isEmpty, "Sync defaults off and performs no cloud requests")
+        let remoteEntry = RadioSession.PlaybackEntry(id: UUID(), track: syncAPI.tracks("one")[0], station: "First", stationToken: "one", playedAt: Date(timeIntervalSince1970: 1000))
+        syncService.remote = [remoteEntry]
+        syncModel.setHistorySyncEnabled(true)
+        try await test.wait("remote history imported", until: { syncModel.playbackHistory.count == 1 && !syncModel.isSyncingHistory })
+        try test.check(syncDefaults.bool(forKey: "syncSongHistoryWithICloud"), "Opt-in persists on this device")
+        try test.check(syncModel.playbackHistory.first?.id == remoteEntry.id && syncAudio.started.isEmpty, "Importing history leaves playback alone")
+        try test.check(syncStore.accounts["sync-one"]?.count == 1, "Imported history is saved locally")
+        syncModel.syncHistoryNow()
+        try await Task.sleep(for: .milliseconds(400))
+        try test.check(syncModel.playbackHistory.count == 1, "Repeated sync does not duplicate a playback occurrence")
+        syncService.delay = true
+        syncModel.syncHistoryNow()
+        try await test.wait("delayed sync", until: { syncService.pending != nil })
+        let disabledReply = syncService.pending!; syncService.pending = nil
+        syncModel.setHistorySyncEnabled(false)
+        let another = RadioSession.PlaybackEntry(id: UUID(), track: syncAPI.tracks("one")[1], station: "First", stationToken: "one")
+        disabledReply.resume(returning: [another])
+        try await Task.sleep(for: .milliseconds(30))
+        try test.check(syncModel.playbackHistory == [remoteEntry] && syncModel.historySyncStatus == "Off", "Disabling sync ignores an in-flight result and retains local history")
+        let callsWhenDisabled = syncService.calls.count
+        syncModel.syncHistoryNow()
+        try test.check(syncService.calls.count == callsWhenDisabled, "Manual sync cannot bypass opt-out")
+        syncModel.setHistorySyncEnabled(true)
+        try await test.wait("account-change sync", until: { syncService.pending != nil })
+        let oldAccountReply = syncService.pending!; syncService.pending = nil
+        syncSession.signOut()
+        syncSession.signIn(email: "sync-two", password: "fixture")
+        try await test.wait("new sync account", until: { syncModel.connected })
+        syncService.remote = []; syncService.delay = false
+        oldAccountReply.resume(returning: [remoteEntry])
+        try await Task.sleep(for: .milliseconds(400))
+        try test.check(syncModel.playbackHistory.isEmpty && syncStore.accounts["sync-two"] == nil,
+                       "A late sync result cannot leak history into another Pandora account")
+        syncService.fail = true
+        syncModel.syncHistoryNow()
+        try await test.wait("offline sync error", until: { syncModel.historySyncStatus.hasPrefix("Sync unavailable") })
+        try test.check(syncModel.connected && syncModel.error == nil, "Cloud failure does not sign out or interrupt playback")
+        syncService.fail = false; syncService.delay = true
+        syncModel.syncHistoryNow()
+        try await test.wait("sync while local playback changes", until: { syncService.pending != nil })
+        let playbackRaceReply = syncService.pending!; syncService.pending = nil
+        syncModel.selectStation(token: "one")
+        try await test.wait("new song during sync", until: { syncModel.currentTrack != nil })
+        syncAudio.onProgress?(2, 180, true)
+        let localDuringSync = syncModel.playbackHistory.first!.id
+        syncService.delay = false
+        playbackRaceReply.resume(returning: [remoteEntry])
+        try await test.wait("merge in-flight local playback", until: { syncModel.playbackHistory.count == 2 && !syncModel.isSyncingHistory })
+        try test.check(syncModel.playbackHistory.contains { $0.id == localDuringSync },
+                       "A song recorded during a cloud request survives the incoming merge")
+        syncModel.setHistorySyncEnabled(false)
+
+        var rated = remoteEntry
+        rated.rating = .up; rated.updatedAt = Date(timeIntervalSince1970: 1100)
+        try test.check(RadioSession.mergedHistory([remoteEntry], [rated]).first?.rating == .up,
+                       "Newer feedback wins across devices")
+        try test.check(RadioSession.mergedHistory([rated], [remoteEntry]).first?.rating == .up,
+                       "Old cloud feedback cannot overwrite newer local feedback")
+        let repeatEntry = RadioSession.PlaybackEntry(id: UUID(), track: syncAPI.tracks("one")[0], station: "First", stationToken: "one")
+        try test.check(RadioSession.mergedHistory([remoteEntry], [repeatEntry]).count == 2,
+                       "Two actual plays of the same song remain distinct")
+        let many = (0..<600).map { index in
+            RadioSession.PlaybackEntry(id: UUID(), track: syncAPI.tracks("one")[0], station: "First", stationToken: "one", playedAt: Date(timeIntervalSince1970: Double(index)))
+        }
+        let bounded = RadioSession.mergedHistory(Array(many.prefix(300)), Array(many.suffix(300)))
+        try test.check(bounded.count == 500 && bounded.first?.playedAt == Date(timeIntervalSince1970: 100),
+                       "Combined history retains the newest 500 entries in chronological order")
+        let legacyData = try JSONEncoder().encode(remoteEntry)
+        try test.check(try JSONDecoder().decode(RadioSession.PlaybackEntry.self, from: legacyData).updatedAt == nil,
+                       "Existing history without feedback timestamps still decodes")
         print("Passed \(test.count) player adapter checks (fake audio and temporary history files; no network, windows, or Keychain)")
     }
 }

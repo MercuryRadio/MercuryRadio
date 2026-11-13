@@ -11,6 +11,7 @@ jobs:
           scripts/check-pandora.sh
           scripts/check-radio-service.sh
           scripts/check-player.sh
+          scripts/check-audio-activation.sh
           scripts/check-stations.sh
           scripts/check-panel-windows.sh
           scripts/check-startup.sh
@@ -34,3 +35,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build native Swift app
         run: xcodebuild -project MercuryRadio.xcodeproj -scheme '${{ matrix.scheme }}' -configuration Debug -destination '${{ matrix.destination }}' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Verify built iOS CarPlay scene registration
+        if: matrix.destination == 'generic/platform=iOS Simulator'
+        run: python3 scripts/check-carplay-manifest.py "build/Build/Products/Debug-iphonesimulator/Mercury Radio.app"

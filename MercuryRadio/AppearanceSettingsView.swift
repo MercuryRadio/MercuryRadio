@@ -24,6 +24,23 @@ struct AppearanceSettingsView: View {
                     Text(error).font(.caption).foregroundStyle(.secondary)
                 }
             }
+            Section("Stations") {
+                Toggle("Show QuickMix (Shuffle Stations)", isOn: Binding(
+                    get: { player.showQuickMix }, set: player.setShowQuickMix))
+                Text("Show Pandora’s mix of your stations in the station list. Hiding it won’t stop current playback.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Song History") {
+                Toggle("Sync song history with iCloud", isOn: Binding(
+                    get: { player.historySyncEnabled }, set: player.setHistorySyncEnabled))
+                Text("Off by default. Enable on each device to combine up to 500 songs played in MercuryRadio, using the same iCloud and Pandora accounts. Turning this off keeps your local history and leaves existing iCloud history in place.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if player.historySyncEnabled {
+                    Text(player.historySyncStatus).font(.caption).foregroundStyle(.secondary)
+                    Button("Sync Now", action: player.syncHistoryNow)
+                        .disabled(!player.connected || player.isSyncingHistory)
+                }
+            }
             Section("Windows") {
                 Button("Reset Window Layout", action: panels.resetWindowLayout)
                     .help("Center the player, open Stations beside it, close Song Info, and reset window sizes and compact states.")
@@ -34,10 +51,9 @@ struct AppearanceSettingsView: View {
                 Picker("Show Mercury Radio in", selection: $presence.mode) {
                     ForEach(AppPresence.Mode.allCases) { Text($0.title).tag($0) }
                 }
-                Link(destination: URL(string: "x-apple.systempreferences:com.apple.Appearance-Settings.extension")!) {
-                    Label("Adjust Liquid Glass…", systemImage: "arrow.up.forward.square")
-                }
-                .help("Open System Settings → Appearance")
+                MercurySystemSettingsButton()
+                Text("In System Settings, choose Appearance to adjust Liquid Glass.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Keyboard Shortcuts") {
                 LabeledContent("Play / pause", value: "Space")
@@ -50,5 +66,33 @@ struct AppearanceSettingsView: View {
                 LabeledContent("Compact Player / Stations", value: "⇧⌘1 / ⇧⌘2")
             }
         }.formStyle(.grouped)
+    }
+}
+
+/// Open the settings app through Launch Services, without private pane URLs.
+struct MercurySystemSettingsButton: View {
+    @State private var launchFailed = false
+    @State private var launching = false
+    var body: some View {
+        Button("Open System Settings…", systemImage: "arrow.up.forward.square") {
+            guard !launching else { return }
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.systempreferences") else {
+                launchFailed = true
+                return
+            }
+            launching = true
+            Task { @MainActor in
+                defer { launching = false }
+                do {
+                    _ = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                } catch { launchFailed = true }
+            }
+        }
+        .disabled(launching)
+        .alert("Couldn’t open System Settings", isPresented: $launchFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Open System Settings from the Apple menu instead.")
+        }
     }
 }

@@ -26,10 +26,10 @@ final class MercuryScrollbarStyling {
             scroller.doubleValue = original.doubleValue
             scroller.knobProportion = original.knobProportion
             scroller.isEnabled = original.isEnabled
-            let target = original.target
-            let action = original.action
+            // Let NSScrollView establish the new control's target/action.
+            // The old scroller may belong to a private AppKit/SwiftUI subclass;
+            // its callbacks aren't a contract we can transplant to our control.
             scrollView.verticalScroller = scroller
-            if let target, let action { scroller.target = target; scroller.action = action }
         }
         for child in view.subviews { install(in: child) }
     }

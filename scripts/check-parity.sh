@@ -10,6 +10,6 @@ xcrun swiftc -target "$target_arch-apple-macos26.0" -parse-as-library -swift-ver
   MercuryRadio/MercuryScripting.swift MercuryRadio/MercuryUpdater.swift MercuryRadio/MacPlaybackIntegration.swift MercuryRadio/MacFeatureSettings.swift MercuryRadio/LastFM.swift \
   MercuryRadio/AppPresence.swift MercuryRadio/AppearanceSettingsView.swift MercuryRadio/Player/MercuryTheme.swift \
   MercuryRadio/Services/RadioSession.swift MercuryRadio/Audio/AudioPlayback.swift MercuryRadio/Audio/AVPlayerPlayback.swift \
-  MercuryRadio/Player/PlayerModel.swift MercuryRadio/Pandora/PandoraClient.swift MercuryRadio/Pandora/PandoraCredentials.swift \
+  MercuryRadio/Player/PlayerModel.swift MercuryRadio/Player/HistorySync.swift MercuryRadio/Pandora/PandoraClient.swift MercuryRadio/Pandora/PandoraCredentials.swift \
   Tests/RadioTestSupport.swift Tests/ParityChecks.swift -o "$work/check-parity"
 "$work/check-parity" "$@"

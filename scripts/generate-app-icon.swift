@@ -21,7 +21,7 @@ import SwiftUI
             for scale in [1, 2] {
                 let pixels = points * scale
                 let name = "mercury-\(points)@\(scale)x.png"
-                let renderer = ImageRenderer(content: MercuryMark().padding(CGFloat(points) * 0.08).frame(width: CGFloat(points), height: CGFloat(points)))
+                let renderer = ImageRenderer(content: UnmaskedMercuryIcon().frame(width: CGFloat(points), height: CGFloat(points)))
                 renderer.scale = CGFloat(scale)
                 guard let image = renderer.cgImage else { throw CocoaError(.fileWriteUnknown) }
                 let bitmap = NSBitmapImageRep(cgImage: image)
@@ -33,6 +33,37 @@ import SwiftUI
         }
         let manifest: [String: Any] = ["images": images, "info": ["author": "Mercury", "version": 1]]
         try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys]).write(to: folder.appendingPathComponent("Contents.json"))
-        print("Generated 10 Mercury app icon renditions from the shared vector artwork")
+        let sourceRoot = folder.deletingLastPathComponent().deletingLastPathComponent()
+        let mobileFolder = sourceRoot.appendingPathComponent("iOSIcons.xcassets/AppIcon.appiconset", isDirectory: true)
+        try FileManager.default.createDirectory(at: mobileFolder, withIntermediateDirectories: true)
+        for (name, pixels) in [("Mercury-iOS", 1024), ("CarPlay@2x", 120), ("CarPlay@3x", 180)] {
+            try export(UnmaskedMercuryIcon(), pixels: pixels, to: mobileFolder.appendingPathComponent(name + ".png"))
+        }
+        // The in-app logo has a rounded background, but no pre-rendered rim.
+        try export(UnmaskedMercuryIcon().clipShape(RoundedRectangle(cornerRadius: 115, style: .continuous)),
+                   pixels: 512, to: sourceRoot.appendingPathComponent("Branding.xcassets/MercuryLogo.imageset/MercuryLogo.png"))
+        print("Generated unmasked Mac/iOS/CarPlay icons and the border-free in-app logo")
+    }
+    @MainActor private static func export<V: View>(_ view: V, pixels: Int, to url: URL) throws {
+        let renderer = ImageRenderer(content: view.frame(width: CGFloat(pixels), height: CGFloat(pixels)))
+        renderer.scale = 1
+        guard let image = renderer.cgImage,
+              let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try data.write(to: url)
+    }
+}
+
+/// App-icon source artwork: full-bleed background and note only. The system
+/// supplies its rounded mask and perimeter effects after installing the app.
+private struct UnmaskedMercuryIcon: View {
+    var body: some View {
+        ZStack {
+            Rectangle().fill(LinearGradient(colors: [Color(red: 0.10, green: 0.35, blue: 0.43),
+                                                    Color(red: 0.06, green: 0.28, blue: 0.42)],
+                                            startPoint: .top, endPoint: .bottom))
+            MercuryIconForeground()
+        }
     }
 }

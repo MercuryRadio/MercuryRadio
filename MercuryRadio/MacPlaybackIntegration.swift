@@ -25,6 +25,7 @@ final class MacPlaybackIntegration: NSObject, UNUserNotificationCenterDelegate {
     private lazy var bundleIcon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
     private lazy var pausePolicy = PlaybackInterruptionPolicy(player: player, defaults: defaults)
     private lazy var lastFM = LastFMController(player: player, defaults: defaults)
+    private lazy var interruptionObserver = MacPlaybackInterruptionObserver(policy: pausePolicy, defaults: defaults)
 
     init(player: PlayerModel, defaults: UserDefaults = .standard) {
         self.player = player; self.defaults = defaults
@@ -37,25 +38,7 @@ final class MacPlaybackIntegration: NSObject, UNUserNotificationCenterDelegate {
         registerRemoteCommands()
         observation = player.objectWillChange.debounce(for: .milliseconds(40), scheduler: RunLoop.main)
             .sink { [weak self] _ in Task { @MainActor in self?.update() } }
-        let workspace = NSWorkspace.shared.notificationCenter
-        observers.append((workspace, workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in if let self, self.isRunning { self.pausePolicy.begin("sleep", enabled: true) } }
-        }))
-        observers.append((workspace, workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in if let self, self.isRunning { self.pausePolicy.end("sleep") } }
-        }))
-        for (begin, end, reason, key) in [
-            ("com.apple.screenIsLocked", "com.apple.screenIsUnlocked", "lock", "pauseOnLock"),
-            ("com.apple.screensaver.didstart", "com.apple.screensaver.didstop", "screensaver", "pauseOnScreensaver")
-        ] {
-            let center = DistributedNotificationCenter.default()
-            observers.append((center, center.addObserver(forName: Notification.Name(begin), object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in guard let self, self.isRunning else { return }; self.pausePolicy.begin(reason, enabled: self.defaults.bool(forKey: key)) }
-            }))
-            observers.append((center, center.addObserver(forName: Notification.Name(end), object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in if let self, self.isRunning { self.pausePolicy.end(reason) } }
-            }))
-        }
+        interruptionObserver.start()
         observers.append((NotificationCenter.default, NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.update() }
         }))
@@ -65,6 +48,7 @@ final class MacPlaybackIntegration: NSObject, UNUserNotificationCenterDelegate {
     func stop() {
         guard isRunning else { return }
         isRunning = false
+        interruptionObserver.stop()
         observation?.cancel(); observation = nil
         artworkTask?.cancel(); artworkTask = nil
         for (center, token) in observers { center.removeObserver(token) }
@@ -301,6 +285,51 @@ final class MacPlaybackIntegration: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
+/// Uses only documented workspace events. Display sleep is distinct from screen
+/// locking or screensaver activation; user-session switching is distinct from
+/// application focus. Never subscribe to undocumented distributed event names.
+@MainActor final class MacPlaybackInterruptionObserver {
+    private let policy: PlaybackInterruptionPolicy
+    private let defaults: UserDefaults
+    private let center: NotificationCenter
+    private var tokens: [NSObjectProtocol] = []
+    private var revision = 0
+    init(policy: PlaybackInterruptionPolicy, defaults: UserDefaults,
+         center: NotificationCenter = NSWorkspace.shared.notificationCenter) {
+        self.policy = policy; self.defaults = defaults; self.center = center
+    }
+    func start() {
+        guard tokens.isEmpty else { return }
+        revision += 1
+        let currentRevision = revision
+        for (begin, end, reason, key) in [
+            (NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification, "sleep", nil as String?),
+            (NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification, "display", "pauseOnDisplaySleep"),
+            (NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification, "session", "pauseOnUserSwitch")
+        ] {
+            tokens.append(center.addObserver(forName: begin, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, !self.tokens.isEmpty, self.revision == currentRevision else { return }
+                    self.policy.begin(reason, enabled: key.map { self.defaults.bool(forKey: $0) } ?? true)
+                }
+            })
+            tokens.append(center.addObserver(forName: end, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, !self.tokens.isEmpty, self.revision == currentRevision else { return }
+                    self.policy.end(reason)
+                }
+            })
+        }
+    }
+    func stop() {
+        revision += 1
+        for token in tokens { center.removeObserver(token) }
+        tokens.removeAll()
+        policy.cancel()
+    }
+    isolated deinit { for token in tokens { center.removeObserver(token) } }
+}
+
 /// An automatic pause may resume only if no manual playback action intervened.
 @MainActor final class PlaybackInterruptionPolicy {
     private let player: PlayerModel
@@ -309,6 +338,7 @@ final class MacPlaybackIntegration: NSObject, UNUserNotificationCenterDelegate {
     private var pausedRevision: Int?
     private var pausedID: UUID?
     init(player: PlayerModel, defaults: UserDefaults) { self.player = player; self.defaults = defaults }
+    func cancel() { reasons.removeAll(); pausedRevision = nil; pausedID = nil }
     func begin(_ reason: String, enabled: Bool) {
         guard enabled, reasons.insert(reason).inserted else { return }
         guard reasons.count == 1, player.isPlaying || player.isLoading else { return }

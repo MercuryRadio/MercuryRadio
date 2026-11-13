@@ -12,6 +12,7 @@ nonisolated struct PandoraStation: Decodable, Identifiable, Sendable, Equatable 
     let allowsAddMusic: Bool
     var lastPlayedAt: Date? = nil
     var id: String { stationToken }
+    var displayName: String { isQuickMix ? "QuickMix (Shuffle Stations)" : stationName }
     func withArtwork(_ url: URL) -> Self {
         Self(stationToken: stationToken, stationName: stationName, addedAt: addedAt, lastPlayedAt: lastPlayedAt,
              artworkURL: url, isQuickMix: isQuickMix, allowsRename: allowsRename, allowsAddMusic: allowsAddMusic)
@@ -167,7 +168,7 @@ nonisolated enum StationOrder: String, CaseIterable, Identifiable {
                     return self == .oldest ? aDate < bDate : aDate > bDate
                 }
             }
-            let comparison = a.stationName.localizedStandardCompare(b.stationName)
+            let comparison = a.displayName.localizedStandardCompare(b.displayName)
             if comparison == .orderedSame { return a.id < b.id }
             return self == .nameDescending ? comparison == .orderedDescending : comparison == .orderedAscending
         }

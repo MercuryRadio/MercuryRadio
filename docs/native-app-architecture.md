@@ -132,3 +132,41 @@ current keyboard handler. Its compilation inputs now match the other Mac
 integration checks; the app's window implementation did not change. New source
 files use explicit Xcode target membership and platform filters rather than
 implicit synchronized-folder membership.
+
+## macOS compatibility audit (2026-11-09)
+
+The Mac source was reviewed for private selectors and classes, copied system
+control cells, framework view-hierarchy assumptions, native callbacks, and
+hardcoded OS integration names. The previous green-button crash came from
+putting an AppKit-private zoom cell into a plain NSButton. Its replacement uses
+public NSButton input handling and app-owned drawing. The other custom cell is
+an app-defined NSSliderCell subclass that overrides the documented drawBar
+extension point; it does not copy an internal system subclass.
+
+Scrollbar replacement now uses NSScrollView.verticalScroller to establish its
+own target/action, rather than transplanting callbacks from the old control.
+Styling searches for public NSScrollView types, with no private class names or
+fixed subview positions. If SwiftUI changes which scroll views it exposes,
+custom styling may disappear; native scrolling remains the intended fallback.
+
+The undocumented lock/screensaver hooks were subsequently removed. Optional
+pause triggers now observe the documented NSWorkspace display-sleep/wake and
+user-session switch notifications; system sleep/wake remains unconditional.
+Display sleep is not a screen-lock or screensaver signal, and user-session
+switching is not switching apps. The new options default off and use new
+preference keys rather than silently migrating the retired trigger preferences.
+Automatic resume still requires that Mercury paused playback, every overlapping
+interruption has ended, and no manual action changed playback. Stop invalidates
+queued notifications and clears automatic-resume state.
+
+Settings buttons now resolve System Settings through Launch Services and use
+NSWorkspace.openApplication. They show directions to Appearance or Notifications
+rather than using undocumented pane URLs. Failure to launch is reported with
+instructions to open the app through the Apple menu.
+
+Hidden panel checks exercise the compact button, both scroller styles, scroller
+callback ownership and position synchronization, and both native volume-slider
+sizes. Startup and Mac integration fixture suites cover window restoration,
+media callbacks, and interruption policy. These checks and a successful build on
+macOS 27.2 cannot guarantee compatibility with future system releases. Test
+launch, window controls, scrolling, menus, settings, and playback after OS updates.

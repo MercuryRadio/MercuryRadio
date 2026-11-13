@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Account entry and playback share one window. Stations remains a snapping companion.
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var panels: PandoraPanels
     @State private var artworkPreview: AlbumArtworkPreviewItem?
@@ -22,6 +23,7 @@ struct ContentView: View {
         .tint(MercuryTheme.accent)
         .background(PanelBackgroundDrag(panels: panels, panel: .player))
         .ignoresSafeArea(.container, edges: .top)
+        .onChange(of: scenePhase) { _, phase in if phase == .active { player.syncHistoryNow() } }
         .onChange(of: player.connected) { _, connected in
             if !connected { artworkPreview = nil }
         }
@@ -50,10 +52,7 @@ struct ContentView: View {
                         artworkPreview = AlbumArtworkPreviewItem(url: url, title: player.album.isEmpty ? player.title : player.album)
                     }
                 } label: {
-                    AsyncImage(url: player.artworkURL) { phase in
-                        if let image = phase.image { image.resizable().scaledToFill() }
-                        else { MercuryMark() }
-                    }
+                    MercuryArtworkImage(url: player.artworkURL)
                     .frame(width: edge, height: edge)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .shadow(color: .black.opacity(0.15), radius: 10, y: 4)

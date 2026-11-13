@@ -262,13 +262,7 @@ struct SongInfoView: View {
         }
     }
     private func artwork(_ url: URL?, edge: CGFloat) -> some View {
-        AsyncImage(url: url) { phase in
-            if let image = phase.image { image.resizable().scaledToFill() }
-            else {
-                Image(systemName: "music.note").font(.system(size: edge / 3)).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.primary.opacity(0.06))
-            }
-        }.frame(width: edge, height: edge).clipShape(RoundedRectangle(cornerRadius: edge > 100 ? 12 : 5))
+        MercuryArtworkImage(url: url).frame(width: edge, height: edge).clipShape(RoundedRectangle(cornerRadius: edge > 100 ? 12 : 5))
             .accessibilityHidden(true)
     }
 }

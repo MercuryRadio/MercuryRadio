@@ -21,4 +21,11 @@ for icon_size in 16 32 64; do
     --output-file "$icon_root/docs/design/mercury-$icon_size.png" \
     --platform macOS --rendition Default --width "$icon_size" --height "$icon_size" --scale 1 > /tmp/mercury-icon-render.log 2>&1
 done
-printf '%s\n' 'Rendered six native macOS icon appearances and 16/32/64-pixel previews.'
+# Export bundled bitmap artwork directly from the vector source. Icon Composer
+# previews include a rendered perimeter that must not be baked into app assets.
+icon_generator=$(mktemp -d "${TMPDIR:-/tmp}/mercury-icon-generator.XXXXXX")
+trap 'rm -rf "$icon_generator"' EXIT
+xcrun swiftc -parse-as-library scripts/generate-app-icon.swift MercuryRadio/Player/MercuryTheme.swift \
+  -o "$icon_generator/generate-app-icon"
+"$icon_generator/generate-app-icon" "$icon_root/MercuryRadio/Assets.xcassets/AppIcon.appiconset"
+printf '%s\n' 'Rendered native previews and border-free bundled icon artwork.'

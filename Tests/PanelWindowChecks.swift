@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// Hidden test windows only: no player, credentials, network, or user input.
 @main
@@ -33,6 +34,69 @@ struct PanelWindowChecks {
             try check(surface?.glass.contentView === content, "Content uses the documented native glass container")
             try check(window.appearance == nil, "Window inherits the system appearance")
             try check(window.animationBehavior == .none, "No native frame animation")
+        }
+        // Exercise the real titlebar controls through AppKit drawing, which
+        // previously messaged a copied private zoom cell's incompatible owner.
+        let compactButton = PanelCompactButton()
+        let buttonHost = NSView(frame: CGRect(x: 0, y: 0, width: 56, height: 24))
+        buttonHost.addSubview(compactButton)
+        main.setPanelContent(buttonHost)
+        main.contentView?.layoutSubtreeIfNeeded()
+        try check(type(of: compactButton.cell!) == NSButtonCell.self,
+                  "Compact control uses a public button cell, without private zoom-cell dependencies")
+        let bitmap = compactButton.bitmapImageRepForCachingDisplay(in: compactButton.bounds)!
+        compactButton.cacheDisplay(in: compactButton.bounds, to: bitmap)
+        try check(bitmap.pixelsWide > 0 && bitmap.pixelsHigh > 0,
+                  "Compact titlebar control renders successfully inside a panel")
+        // Replacing a scroller must use NSScrollView's own hookup rather than
+        // transplanting whatever target a framework attached to the old one.
+        for style in [NSScroller.Style.legacy, .overlay] {
+            let scroll = NSScrollView(frame: CGRect(x: 0, y: 0, width: 240, height: 160))
+            scroll.documentView = NSView(frame: CGRect(x: 0, y: 0, width: 240, height: 1000))
+            scroll.hasVerticalScroller = true
+            scroll.scrollerStyle = style
+            scroll.layoutSubtreeIfNeeded()
+            let legacyTarget = NSObject()
+            scroll.verticalScroller?.target = legacyTarget
+            scroll.verticalScroller?.action = #selector(NSObject.isEqual(_:))
+            MercuryScrollbarStyling.install(in: scroll)
+            let replacement = scroll.verticalScroller!
+            try check(replacement is MercuryVerticalScroller, "Custom scroller installed with native layout")
+            try check(replacement.target === scroll && replacement.action != nil,
+                      "Scroll view establishes replacement control callbacks")
+            try check(replacement.target !== legacyTarget,
+                      "Old framework-specific scroller target is not transplanted")
+            MercuryScrollbarStyling.install(in: scroll)
+            try check(scroll.verticalScroller === replacement, "Repeated styling leaves the same scroller installed")
+            scroll.contentView.scroll(to: CGPoint(x: 0, y: 300))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            try check(scroll.contentView.bounds.minY == 300 && replacement.doubleValue > 0,
+                      "Document position and custom scrollbar stay synchronized")
+            let bitmap = replacement.bitmapImageRepForCachingDisplay(in: replacement.bounds)!
+            replacement.cacheDisplay(in: replacement.bounds, to: bitmap)
+            try check(bitmap.pixelsWide > 0, "Native scrollbar renders through the public drawing override")
+        }
+        // Draw the production volume control in each size, including its native
+        // slider cell and coordinator callback, without audio or user settings.
+        for compact in [false, true] {
+            let host = NSHostingView(rootView: MercuryVolumeSlider(value: .constant(0.5), compact: compact)
+                .frame(width: 160, height: 24))
+            host.frame = CGRect(x: 0, y: 0, width: 160, height: 24)
+            main.setPanelContent(host)
+            main.contentView?.layoutSubtreeIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            func findSlider(in view: NSView) -> NSSlider? {
+                (view as? NSSlider) ?? view.subviews.lazy.compactMap { findSlider(in: $0) }.first
+            }
+            let slider = findSlider(in: host)
+            try check(slider?.cell is NSSliderCell && slider?.doubleValue == 0.5,
+                      "Production volume slider renders with a public slider cell")
+            try check(slider?.minValue == 0 && slider?.maxValue == 1,
+                      "Production volume slider keeps its expected range")
+            try check(slider?.sendAction(slider?.action, to: slider?.target) == true,
+                      "Native slider callback reaches its coordinator")
         }
         try check(main.frame == mainFrame && stations.frame == stationFrame, "Visual panel frame is exactly the docking rectangle")
         var drag = DockingDragSession(anchor: 1, frames: [main.frame, stations.frame], pointer: .zero, moveConnectedGroup: false)

@@ -53,17 +53,53 @@ final class PanelTrafficLightsView: NSView {
     @objc private func toggleCompact() { panels?.toggleCompact(panel) }
 }
 
-/// Copy only the native drawing cell, not the system zoom widget that installs
-/// the window-management hover behavior. NSButton handles normal input,
-/// tooltips and accessibility, while the cell retains native focus/press drawing.
+/// A regular button with traffic-light drawing. A copied system zoom cell
+/// expects private methods on AppKit's own button subclass and can crash when
+/// the window is presented. Keep input and accessibility on a public NSButton.
 final class PanelCompactButton: NSButton {
+    private var hovering = false
+    private var hoverTracking: NSTrackingArea?
     init() {
-        let native = NSWindow.standardWindowButton(.zoomButton, for: .titled)!
-        super.init(frame: native.frame)
-        cell = native.cell?.copy() as? NSButtonCell
+        let nativeFrame = NSWindow.standardWindowButton(.zoomButton, for: .titled)!.frame
+        super.init(frame: nativeFrame)
         setButtonType(.momentaryPushIn)
+        isBordered = false
+        title = ""
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func updateTrackingAreas() {
+        if let hoverTracking { removeTrackingArea(hoverTracking) }
+        let area = NSTrackingArea(rect: .zero,
+                                  options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverTracking = area
+        super.updateTrackingAreas()
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true; needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { hovering = false; needsDisplay = true }
+    override func draw(_ dirtyRect: NSRect) {
+        let diameter = min(bounds.width, bounds.height) - 2
+        let circle = NSBezierPath(ovalIn: NSRect(x: bounds.midX - diameter / 2,
+                                                y: bounds.midY - diameter / 2,
+                                                width: diameter, height: diameter))
+        let color = isEnabled ? NSColor.systemGreen : NSColor.disabledControlTextColor
+        (isHighlighted ? color.blended(withFraction: 0.2, of: .black)! : color).setFill()
+        circle.fill()
+        NSColor.black.withAlphaComponent(0.12).setStroke()
+        circle.lineWidth = 0.5
+        circle.stroke()
+        if isEnabled && (hovering || isHighlighted) {
+            let glyph = NSBezierPath()
+            glyph.move(to: CGPoint(x: bounds.midX - 3, y: bounds.midY))
+            glyph.line(to: CGPoint(x: bounds.midX + 3, y: bounds.midY))
+            glyph.move(to: CGPoint(x: bounds.midX, y: bounds.midY - 3))
+            glyph.line(to: CGPoint(x: bounds.midX, y: bounds.midY + 3))
+            NSColor.black.withAlphaComponent(0.65).setStroke()
+            glyph.lineWidth = 1
+            glyph.stroke()
+        }
+    }
 }
 
 /// Equal side insets center the title on the window, independently of its controls.
