@@ -21,3 +21,6 @@ __pycache__/
 *.p8
 *.mobileprovision
 *.provisionprofile
+
+# Local signing and Apple capabilities
+/versions/Local.xcconfig

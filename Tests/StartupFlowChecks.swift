@@ -30,18 +30,6 @@ struct StartupFlowChecks {
                 DispatchQueue.main.async { continuation.resume() }
             }
         }
-        func trafficLightInsets(_ window: NSWindow) async throws -> CGPoint {
-            await flush()
-            guard let root = window.contentView else { throw NSError(domain: "HeaderLayout", code: 1) }
-            root.layoutSubtreeIfNeeded()
-            func findLights(_ view: NSView) -> PanelTrafficLightsView? {
-                if let lights = view as? PanelTrafficLightsView { return lights }
-                return view.subviews.lazy.compactMap { findLights($0) }.first
-            }
-            guard let lights = findLights(root) else { throw NSError(domain: "HeaderLayout", code: 2) }
-            let frame = lights.convert(lights.bounds, to: root)
-            return CGPoint(x: frame.minX, y: root.bounds.maxY - frame.maxY)
-        }
         let suite = "Mercury.StartupChecks.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -100,331 +88,88 @@ struct StartupFlowChecks {
         MercuryScrollbarStyling.install(in: hiddenScrollerFixture)
         try check(!hiddenScrollerFixture.hasVerticalScroller && hiddenScrollerFixture.verticalScroller === hiddenVertical,
                   "Styling does not enable scrollbars a view has explicitly hidden")
-        let panels = PandoraPanels(defaults: defaults, presentsWindows: false)
+        // New desktop layout migrates independently from the old docked panels.
+        let fixtureAPI = RadioTestAPI()
+        fixtureAPI.trackArtworkURL = nil
+        let fixtureSession = RadioSession(pandora: fixtureAPI)
+        let fixtureModel = PlayerModel(session: fixtureSession, audio: SilentStartupAudio(), defaults: defaults)
+        let panels = PandoraPanels(player: fixtureModel, defaults: defaults, presentsWindows: false, usesSavedCredentials: false)
         panels.loginDraftLoaded = true
-        let screen = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        defaults.set(NSStringFromRect(CGRect(x: screen.minX + 40, y: screen.minY + 40, width: 640, height: 800)), forKey: "pandoraPlayerFrame")
         panels.launch()
-        try check(panels.mainWindow?.frame.size == CGSize(width: 320, height: 420), "An old enlarged frame restores at the fixed player size")
-        try check(panels.mainWindow != nil, "Main window created at launch")
-        try check(!panels.alwaysOnTop && panels.mainWindow?.level == .normal, "Always on Top defaults to off")
-        panels.alwaysOnTop = true
-        try check(panels.mainWindow?.level == .floating && defaults.bool(forKey: "alwaysOnTop"), "Always on Top immediately updates the player and saves the preference")
-        try check(panels.stationsWindow == nil, "Stations is not created before login")
+        guard let main = panels.mainWindow else { throw NSError(domain: "Desktop", code: 1) }
+        try check(main.styleMask.contains(.titled) && !main.styleMask.contains(.resizable), "Main window has a native titlebar without user resizing")
+        try check(main.standardWindowButton(.zoomButton)?.isEnabled == false && main.minSize == main.maxSize, "Zoom is disabled and native size limits match")
+        try check(main.frame.size == PandoraPanels.defaultSize, "Old player geometry does not constrain the new desktop")
+        try check(panels.sidebarVisible && panels.sidebarTab == .stations, "Stations sidebar is the default")
+        panels.enterMiniPlayer()
+        try check(panels.miniPlayerWindow == nil && panels.compact.isEmpty, "Signed-out app cannot enter mini-player")
+        fixtureSession.signIn(email: "desktop-fixture", password: "offline")
+        let desktopAssertions = RadioAssertions()
+        try await desktopAssertions.wait("desktop fixture login", until: { fixtureModel.connected })
+        await flush()
+        panels.showSongInfo()
+        try check(panels.sidebarTab == .history && panels.showsSongDetails, "History command opens inline song details: connected=\(fixtureModel.connected), tab=\(panels.sidebarTab), details=\(panels.showsSongDetails)")
+        let browsingID = UUID()
+        panels.selectHistory(browsingID)
+        panels.sidebarVisible = false
+        panels.enterMiniPlayer()
+        let mini = panels.miniPlayerWindow
+        try check(mini != nil && panels.compact == [.player], "Mini-player is a dedicated window")
+        try check(panels.mainWindow === main && panels.selectedHistoryID == browsingID && !panels.sidebarVisible,
+                  "Entering mini-player retains main window identity and browsing state")
+        let resumedSession = RadioSession(pandora: RadioTestAPI())
+        let resumedModel = PlayerModel(session: resumedSession, audio: SilentStartupAudio(), defaults: defaults)
+        let resumedPanels = PandoraPanels(player: resumedModel, defaults: defaults, presentsWindows: false, usesSavedCredentials: false)
+        resumedPanels.loginDraftLoaded = true
+        resumedPanels.launch()
+        try check(resumedPanels.compact.isEmpty, "Saved mini-player waits for authentication")
+        resumedSession.signIn(email: "resumed-desktop-fixture", password: "offline")
+        try await desktopAssertions.wait("restore mini-player after login", until: { resumedPanels.compact.contains(.player) })
+        try check(resumedPanels.miniPlayerWindow != nil, "Mini-player preference restores after saved-login flow completes")
+        panels.toggleCompact(.player)
+        try check(panels.mainWindow === main && panels.compact.isEmpty && panels.selectedHistoryID == browsingID,
+                  "Returning from mini-player preserves the selected historical song")
         panels.showStations()
-        try check(panels.stationsWindow == nil, "Show Stations cannot reveal it while signed out")
-        try check(!panels.player.connected, "Fixture has no authenticated account")
-        panels.player.connected = true
-        await flush()
-        guard let main = panels.mainWindow, let stations = panels.stationsWindow else { throw NSError(domain: "StartupFlow", code: 2) }
-        try check(stations.level == .floating, "Stations created after enabling Always on Top inherits the floating level")
-        panels.alwaysOnTop = false
-        try check(main.level == .normal && stations.level == .normal && !defaults.bool(forKey: "alwaysOnTop"), "Turning Always on Top off restores both windows to normal")
+        try check(panels.sidebarVisible && panels.sidebarTab == .stations && !panels.showsSongDetails,
+                  "Stations command restores the browser and Now Playing")
         panels.alwaysOnTop = true
-        try check(stations.frame.size == CGSize(width: 300, height: 420), "Stations opens at its fixed size")
-        try check(panels.windowWillResize(main, to: CGSize(width: 640, height: 800)) == main.frame.size, "Manual resize cannot enlarge the player")
-        let requestedStationsSize = CGSize(width: 400, height: 600)
-        try check(stations.styleMask.contains(.resizable) && !main.styleMask.contains(.resizable), "Only Stations exposes manual resizing")
-        try check(panels.windowWillResize(stations, to: requestedStationsSize) == requestedStationsSize, "Expanded Stations accepts width and height changes")
-        try check(stations.frame.minX == main.frame.maxX, "Successful connection opens Stations on the right")
-        try check(stations.frame.minY == main.frame.minY && stations.frame.height == main.frame.height, "Newly opened pair is exactly flush")
-        try check(DockingGeometry.touches(main.frame, stations.frame), "New pair is already a connected drag group")
-        try check(!main.isVisible && !stations.isVisible, "Regression windows remain hidden")
-        try check((main.contentView as? PanelGlassSurface)?.glass.style == .regular
-            && (stations.contentView as? PanelGlassSurface)?.glass.style == .regular,
-            "Player and Stations always use Regular glass")
-        defaults.set("clear", forKey: "panelGlassStyle")
-        let restoredPanels = PandoraPanels(defaults: defaults, presentsWindows: false)
-        restoredPanels.loginDraftLoaded = true
-        restoredPanels.launch()
-        try check(restoredPanels.alwaysOnTop && restoredPanels.mainWindow?.level == .floating, "Always on Top is restored on the next launch")
-        try check((restoredPanels.mainWindow?.contentView as? PanelGlassSurface)?.glass.style == .regular,
-            "An old saved Clear preference cannot override Regular glass")
-        restoredPanels.player.connected = true
-        await flush()
-        try check(restoredPanels.stationsWindow?.level == .floating, "Restored preference also applies to Stations when it opens")
-        try check((restoredPanels.stationsWindow?.contentView as? PanelGlassSurface)?.glass.style == .regular,
-            "Stations created later also ignores the old Clear preference")
-        stations.setFrame(stations.frame.offsetBy(dx: 75, dy: 20), display: false)
-        try check(!DockingGeometry.touches(main.frame, stations.frame), "Fixture can separate the panels")
-        let detachedStationsFrame = stations.frame
-        panels.save()
-        panels.loginDraftLoaded = true
-        panels.player.connected = false
-        await flush()
-        try check(!stations.isVisible, "Disconnect keeps Stations hidden")
-        panels.player.connected = true
-        await flush()
-        try check(panels.stationsWindow === stations, "Reconnection reuses the Stations window")
-        try check(stations.frame == detachedStationsFrame, "Reconnection preserves the detached Stations position")
-        panels.resetWindowLayout()
-        let expanded = main.frame
-        panels.toggleCompact(.player)
-        try check(main.frame.height == 36 && panels.compact.contains(.player), "Player collapses into a 36-point control bar")
-        try check(main.frame.maxY == expanded.maxY && stations.frame.maxY == main.frame.maxY, "Compacting player keeps the group's top edge aligned")
-        panels.toggleCompact(.stations)
-        try check(panels.windowWillResize(stations, to: requestedStationsSize) == CGSize(width: 400, height: 36), "Compact Stations permits width changes but retains its bar height")
-        try check(stations.frame.height == 36 && DockingGeometry.touches(main.frame, stations.frame), "Both compact bars remain snapped")
-        await flush()
-        guard let compactRoot = stations.contentView else { throw NSError(domain: "TickerHitTesting", code: 1) }
-        compactRoot.layoutSubtreeIfNeeded()
-        func findHeader(_ view: NSView) -> HeaderHitView? {
-            if let header = view as? HeaderHitView { return header }
-            return view.subviews.lazy.compactMap { findHeader($0) }.first
-        }
-        guard let tickerHeader = findHeader(compactRoot) else { throw NSError(domain: "TickerHitTesting", code: 2) }
-        for x in [tickerHeader.bounds.minX + 1, tickerHeader.bounds.midX, tickerHeader.bounds.maxX - 1] {
-            let point = tickerHeader.convert(CGPoint(x: x, y: tickerHeader.bounds.midY), to: compactRoot.superview)
-            try check(compactRoot.hitTest(point) === tickerHeader,
-                "The compact station drag area retains native expand and drag hit testing")
-        }
-        panels.toggleCompact(.player)
-        panels.toggleCompact(.stations)
-        try check(main.frame == expanded && stations.frame.minX == main.frame.maxX, "Expanding restores the original dimensions and docking")
-        panels.toggleCompact(.player)
-        panels.save()
-        let savedExpanded = NSRectFromString(defaults.string(forKey: "pandoraPlayerFrame")!)
-        try check(savedExpanded.height == expanded.height, "Quit while compact saves the full login/player size")
-        panels.toggleCompact(.player)
-        for (panel, window) in [(PandoraPanels.Panel.player, main), (.stations, stations)] {
-            let expandedInsets = try await trafficLightInsets(window)
-            let lights = PanelTrafficLightsView(panels: panels, panel: panel)
-            let buttons = lights.subviews.compactMap { $0 as? NSButton }
-            try check(buttons.count == 3, "Both panels provide three real AppKit window buttons")
-            try check(buttons[2] is PanelCompactButton && buttons[2].cell != nil,
-                      "Green compact control uses native cell drawing without the system zoom widget")
-            try check(buttons[2].frame.size == NSWindow.standardWindowButton(.zoomButton, for: .titled)!.frame.size,
-                      "Green compact button retains the native traffic-light size")
-            let fullFrame = window.frame
-            buttons[2].performClick(nil)
-            try check(panels.compact.contains(panel) && window.frame.height == 36, "Green traffic light compacts its own panel")
-            let compactInsets = try await trafficLightInsets(window)
-            try check(abs(expandedInsets.x - compactInsets.x) < 0.5 && abs(expandedInsets.y - compactInsets.y) < 0.5,
-                "Traffic lights stay in the same position relative to the top-left corner when compacted")
-            buttons[2].performClick(nil)
-            try check(!panels.compact.contains(panel) && window.frame.height == fullFrame.height, "Green traffic light restores its own panel")
-        }
-        for (panel, window) in [(PandoraPanels.Panel.player, main), (.stations, stations)] {
-            let header = HeaderHitView(frame: CGRect(x: 0, y: 0, width: 120, height: 28))
-            header.panels = panels; header.panel = panel
-            func mouse(_ type: NSEvent.EventType) -> NSEvent {
-                NSEvent.mouseEvent(with: type, location: CGPoint(x: 100, y: window.frame.height - 18),
-                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 1,
-                    clickCount: 2, pressure: type == .leftMouseDown ? 1 : 0)!
-            }
-            let expandedFrame = window.frame
-            header.mouseDown(with: mouse(.leftMouseDown))
-            try check(!panels.compact.contains(panel) && window.frame == expandedFrame,
-                "Double-click mouse-down keeps the original header and window in place until release")
-            header.mouseUp(with: mouse(.leftMouseUp))
-            try check(panels.compact.contains(panel) && window.frame.height == 36,
-                "Double-click compacts only after the complete click has been consumed")
-            header.mouseUp(with: mouse(.leftMouseUp))
-            try check(panels.compact.contains(panel), "A repeated mouse-up cannot toggle the window again")
-            panels.toggleCompact(panel)
-        }
-        panels.showSongInfo()
-        guard let songInfo = panels.songInfoWindow else { throw NSError(domain: "SongInfoWindow", code: 1) }
-        try check(songInfo.frame.size == CGSize(width: 320 + 300, height: 420), "Song Info defaults to the combined Player and Stations width and their common height")
-        try check(songInfo.frame.minX == stations.frame.maxX && songInfo.frame.maxY == stations.frame.maxY,
-            "Song Info first opens attached to the right of Stations, with aligned top edges")
-        try check(songInfo.minSize == CGSize(width: 560, height: 400) && songInfo.styleMask.contains(.resizable), "Song Info has a practical minimum and allows manual resizing")
-        try check(panels.windowWillResize(songInfo, to: CGSize(width: 760, height: 650)) == CGSize(width: 760, height: 650), "Song Info accepts expanded resize requests")
-        try check(songInfo.level == .floating && (songInfo.contentView as? PanelGlassSurface)?.glass.style == .regular, "Song Info inherits Always on Top and Regular glass")
+        try check(main.level == .floating && mini?.level == .floating, "Always on Top applies to both listening modes")
         panels.alwaysOnTop = false
-        try check(songInfo.level == .normal, "Always on Top updates Song Info immediately")
-        // Keep this lifecycle fixture away from screen edges; screen-anchored
-        // expansion is tested separately by the docking geometry checks.
-        let safeTop = min(screen.maxY, screen.minY + 600)
-        let safeOffset = max(0, safeTop - main.frame.maxY)
-        main.setFrame(main.frame.offsetBy(dx: 0, dy: safeOffset), display: false)
-        stations.setFrame(stations.frame.offsetBy(dx: 0, dy: safeOffset), display: false)
-        let pairBeforeInfo = [main.frame, stations.frame]
-        panels.close(.songInfo)
-        panels.showSongInfo()
-        try check(panels.songInfoWindow === songInfo && [main.frame, stations.frame] == pairBeforeInfo, "Reopening Song Info reuses its window without changing the player or Stations")
-        songInfo.setFrame(CGRect(x: stations.frame.maxX, y: stations.frame.maxY - 520, width: 600, height: 520), display: false)
-        let groupFrames = [main.frame, stations.frame, songInfo.frame]
-        try check(DockingGeometry.connected(to: 0, frames: groupFrames) == Set([0, 1, 2]), "Song Info joins the connected docking group")
-        var groupDrag = DockingDragSession(anchor: 0, frames: groupFrames, pointer: .zero, moveConnectedGroup: true)
-        let groupMoved = groupDrag.update(pointer: CGPoint(x: 40, y: 30), screens: [], snapping: false)
-        try check(groupMoved.count == 3 && groupMoved[2] == groupFrames[2].offsetBy(dx: 40, dy: 30), "Dragging the player carries attached Song Info")
-        let fullSongInfoFrame = songInfo.frame
-        panels.toggleCompact(.songInfo)
-        try check(songInfo.frame.height == 36 && panels.compact.contains(.songInfo), "Song Info compacts to a 36-point ticker bar")
+        panels.sidebarVisible = false
+        panels.sidebarTab = .history
+        main.setFrame(CGRect(x: 80, y: 100, width: 800, height: 600), display: false)
+        panels.save()
+        let restored = PandoraPanels(player: fixtureModel, defaults: defaults, presentsWindows: false, usesSavedCredentials: false)
+        restored.loginDraftLoaded = true
+        restored.launch()
+        try check(restored.mainWindow?.frame.size == PandoraPanels.defaultSize && !restored.sidebarVisible && restored.sidebarTab == .history,
+                  "Old variable window dimensions migrate to the fixed size while sidebar choices restore")
+        restored.mainWindow?.setFrameOrigin(CGPoint(x: 50000, y: 50000))
+        restored.save()
+        let recovered = PandoraPanels(player: fixtureModel, defaults: defaults, presentsWindows: false, usesSavedCredentials: false)
+        recovered.loginDraftLoaded = true
+        recovered.launch()
+        // Headless runners have no NSScreen. Verify the app's documented
+        // fallback desktop there, and actual visible frames on a Mac.
+        let displays = NSScreen.screens.map(\.visibleFrame)
+        let visibleFrames = displays.isEmpty ? [CGRect(x: 0, y: 0, width: 1440, height: 900)] : displays
+        try check(visibleFrames.contains { $0.contains(recovered.mainWindow!.frame) },
+                  "Window saved on a disconnected display returns on screen")
+        recovered.resetWindowLayout()
+        try check(recovered.sidebarVisible && recovered.sidebarTab == .stations && recovered.compact.isEmpty,
+                  "Reset returns to the main window and Stations")
+        try check(recovered.mainWindow?.frame.size == PandoraPanels.defaultSize, "Reset restores the fixed window dimensions")
+        fixtureSession.signOut()
         await flush()
-        guard let compactInfoRoot = songInfo.contentView, let infoTickerHeader = findHeader(compactInfoRoot) else { throw NSError(domain: "SongInfoTicker", code: 1) }
-        compactInfoRoot.layoutSubtreeIfNeeded()
-        for x in [infoTickerHeader.bounds.minX + 1, infoTickerHeader.bounds.midX, infoTickerHeader.bounds.maxX - 1] {
-            let point = infoTickerHeader.convert(CGPoint(x: x, y: infoTickerHeader.bounds.midY), to: compactInfoRoot.superview)
-            try check(compactInfoRoot.hitTest(point) === infoTickerHeader, "The compact Song Info thumbnail and ticker allow header dragging and double-click expansion")
-        }
-        try check(DockingGeometry.touches(stations.frame, songInfo.frame), "Compacting Song Info retains its snapped edge")
-        try check(panels.windowWillResize(songInfo, to: CGSize(width: 700, height: 600)) == CGSize(width: 700, height: 36), "Compact Song Info keeps its bar height when resized")
-        panels.toggleCompact(.player)
-        try check(DockingGeometry.touches(main.frame, stations.frame) && DockingGeometry.touches(stations.frame, songInfo.frame), "Compacting the player preserves a three-window docking group")
-        panels.toggleCompact(.player)
-        panels.toggleCompact(.songInfo)
-        try check(songInfo.frame.size == fullSongInfoFrame.size, "Song Info restores its expanded size")
-        panels.beginDrag(.songInfo, point: .zero, independent: true)
-        panels.updateDrag(point: CGPoint(x: 100, y: -90), snapping: false)
-        panels.endDrag()
-        try check(songInfo.frame.origin == CGPoint(x: fullSongInfoFrame.minX + 100, y: fullSongInfoFrame.minY - 90), "Song Info can detach and move independently")
-        try check([main.frame, stations.frame] == pairBeforeInfo, "Detaching Song Info leaves the existing pair in place")
-        panels.close(.songInfo)
-        try check(!songInfo.isVisible && panels.songInfoWindow === songInfo, "Closing Song Info retains a reusable hidden window")
-        // Queue an expired/successful session transition back to signed out.
-        // The stale connection callback must not show Stations afterwards.
-        panels.loginDraftLoaded = true
-        panels.player.connected = false
-        panels.player.connected = true
-        panels.player.connected = false
-        panels.loginDraftLoaded = true
         await flush()
-        try check(!panels.player.connected && !stations.isVisible && !songInfo.isVisible, "Stale connection callback cannot reopen companion windows")
-        let previousSongInfoFrame = CGRect(x: screen.minX + 20, y: screen.minY + 20, width: 640, height: 540)
-        defaults.set(NSStringFromRect(previousSongInfoFrame), forKey: "songInfoFrame")
-        defaults.removeObject(forKey: "mercuryWindowLayoutV1")
-        let newSession = PandoraPanels(defaults: defaults, presentsWindows: false)
-        newSession.loginDraftLoaded = true
-        newSession.launch()
-        newSession.player.connected = true
-        await flush()
-        guard let newMain = newSession.mainWindow, let newStations = newSession.stationsWindow else {
-            throw NSError(domain: "SongInfoNewSession", code: 1)
-        }
-        for window in [newMain, newStations] {
-            window.setFrame(window.frame.offsetBy(dx: 40, dy: 30), display: false)
-        }
-        newSession.showSongInfo()
-        guard let newInfo = newSession.songInfoWindow else { throw NSError(domain: "SongInfoNewSession", code: 2) }
-        try check(newInfo.frame.size == previousSongInfoFrame.size, "A new session restores Song Info's expanded size")
-        try check(newInfo.frame.origin != previousSongInfoFrame.origin
-            && newInfo.frame.minX == newStations.frame.maxX && newInfo.frame.maxY == newStations.frame.maxY,
-            "A new session ignores the saved position and docks Song Info beside the relocated Stations window")
-        try check(DockingGeometry.connected(to: 0, frames: [newMain.frame, newStations.frame, newInfo.frame]) == Set([0, 1, 2]),
-            "Opening Song Info keeps the player and Stations attached as one group")
-        let detachedFrame = newInfo.frame.offsetBy(dx: -80, dy: -40)
-        newInfo.setFrame(detachedFrame, display: false)
-        newSession.close(.songInfo)
-        newSession.showSongInfo()
-        try check(newInfo.frame == detachedFrame, "Within the same session, hiding and showing Song Info preserves its detached position")
-        let resizedInfoSize = CGSize(width: 800, height: 600)
-        newInfo.setFrame(CGRect(origin: newInfo.frame.origin, size: resizedInfoSize), display: false)
-        newSession.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: newInfo))
-        await flush()
-        try check(newInfo.frame.size == resizedInfoSize, "Song Info accepts a larger user-selected size")
-        newSession.toggleCompact(.songInfo)
-        await flush()
-        try check(newInfo.frame.width == resizedInfoSize.width && newInfo.frame.height == 36,
-            "Compacting a resized Song Info preserves its width")
-        newSession.toggleCompact(.songInfo)
-        await flush()
-        try check(newInfo.frame.size == resizedInfoSize, "Expanding Song Info preserves its resized width and height")
-        newSession.toggleCompact(.songInfo)
-        newInfo.setFrame(CGRect(origin: newInfo.frame.origin, size: CGSize(width: 900, height: 36)), display: false)
-        newSession.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: newInfo))
-        try check(NSRectFromString(defaults.string(forKey: "songInfoFrame")!).size == CGSize(width: 900, height: 600),
-            "Saving a wider compact Song Info remembers its width and expanded height")
-        newSession.toggleCompact(.songInfo)
-        await flush()
-        try check(newInfo.frame.size == CGSize(width: 900, height: 600),
-            "Expanding after resizing the compact bar keeps the new width")
-        newSession.toggleCompact(.songInfo)
-        newSession.toggleCompact(.songInfo)
-        await flush()
-        try check(newInfo.frame.size == CGSize(width: 900, height: 600), "Repeated compact/expand cycles retain the resized width")
-        // Use a separate preferences domain to verify a real new owner/session.
-        let layoutSuite = "Mercury.LayoutChecks.\(UUID().uuidString)"
-        let layoutDefaults = UserDefaults(suiteName: layoutSuite)!
-        defer { layoutDefaults.removePersistentDomain(forName: layoutSuite) }
-        let layoutPanels = PandoraPanels(defaults: layoutDefaults, presentsWindows: false)
-        layoutPanels.loginDraftLoaded = true
-        layoutPanels.launch()
-        layoutPanels.player.connected = true
-        await flush()
-        layoutPanels.showSongInfo()
-        guard let layoutMain = layoutPanels.mainWindow, let layoutStations = layoutPanels.stationsWindow,
-              let layoutInfo = layoutPanels.songInfoWindow else { throw NSError(domain: "LayoutChecks", code: 1) }
-        layoutMain.setFrameOrigin(CGPoint(x: screen.minX + 30, y: screen.minY + 30))
-        layoutStations.setFrame(CGRect(x: screen.minX + 50, y: screen.minY + 70, width: 350, height: 440), display: false)
-        layoutInfo.setFrame(CGRect(x: screen.minX + 120, y: screen.minY + 90, width: 650, height: 550), display: false)
-        layoutPanels.toggleCompact(.songInfo)
-        layoutPanels.close(.stations)
-        layoutPanels.save()
-        let storedFrames = [layoutMain.frame, layoutStations.frame, layoutInfo.frame]
-        let nextLayout = PandoraPanels(defaults: layoutDefaults, presentsWindows: false)
-        nextLayout.loginDraftLoaded = true
-        nextLayout.launch()
-        try check(nextLayout.songInfoWindow == nil, "Saved companion windows wait for authentication")
-        nextLayout.player.connected = true
-        await flush()
-        try check(nextLayout.openPanels == [.player, .songInfo], "A new session restores open Song Info and closed Stations")
-        try check([nextLayout.mainWindow!.frame, nextLayout.stationsWindow!.frame, nextLayout.songInfoWindow!.frame] == storedFrames,
-                  "All three windows retain their detached positions, sizes, and compact geometry; saved: \(storedFrames), restored: \([nextLayout.mainWindow!.frame, nextLayout.stationsWindow!.frame, nextLayout.songInfoWindow!.frame]), screen: \(screen)")
-        try check(nextLayout.compact == [.songInfo], "A new session restores compact state")
-        let layoutBeforeSignOut = layoutDefaults.data(forKey: "mercuryWindowLayoutV1")
-        nextLayout.loginDraftLoaded = true
-        nextLayout.player.connected = false
-        await flush()
-        nextLayout.save()
-        try check(layoutDefaults.data(forKey: "mercuryWindowLayoutV1") == layoutBeforeSignOut,
-                  "Sign-out and quitting at login do not overwrite the saved listening layout")
-        nextLayout.player.connected = true
-        await flush()
-        try check(nextLayout.openPanels == [.player, .songInfo] && nextLayout.compact == [.songInfo],
-                  "Reauthentication restores the same compact and closed windows")
-        nextLayout.toggleCompact(.songInfo)
-        try check(nextLayout.songInfoWindow!.frame.size == CGSize(width: 650, height: 550), "Restored compact Song Info retains its expanded size")
-        nextLayout.showStations()
-        try check(nextLayout.stationsWindow!.frame == storedFrames[1], "Reopening a saved closed window retains its frame")
-        nextLayout.close(.player)
-        nextLayout.save()
-        let allClosed = PandoraPanels(defaults: layoutDefaults, presentsWindows: false)
-        allClosed.loginDraftLoaded = true
-        allClosed.launch()
-        allClosed.player.connected = true
-        await flush()
-        try check(allClosed.openPanels.isEmpty, "Closing the player restores all windows closed after login")
-        layoutDefaults.set(true, forKey: "showSongInfoOnFirstStation")
-        allClosed.resetWindowLayout()
-        try check(abs(allClosed.mainWindow!.frame.midX - screen.midX) <= 0.5
-                  && abs(allClosed.mainWindow!.frame.midY - screen.midY) <= 0.5
-                  && allClosed.mainWindow!.frame.size == CGSize(width: 320, height: 420),
-                  "Reset centers the expanded player within half a point without changing its fixed size")
-        try check(allClosed.openPanels == [.player, .stations] && allClosed.compact.isEmpty,
-                  "Reset opens Player and Stations, closes Song Info, and expands every window")
-        try check(allClosed.stationsWindow!.frame.minX == allClosed.mainWindow!.frame.maxX
-                  && allClosed.stationsWindow!.frame.size == CGSize(width: 300, height: 420), "Reset restores default attached Stations geometry")
-        try check(allClosed.songInfoWindow!.frame.size == CGSize(width: 620, height: 420),
-                  "Reset restores the matching Song Info default dimensions")
-        try check(layoutDefaults.bool(forKey: "showSongInfoOnFirstStation"), "Reset preserves unrelated preferences")
-        let afterReset = PandoraPanels(defaults: layoutDefaults, presentsWindows: false)
-        afterReset.loginDraftLoaded = true
-        afterReset.launch()
-        afterReset.player.connected = true
-        await flush()
-        try check(afterReset.openPanels == [.player, .stations] && afterReset.mainWindow!.frame == allClosed.mainWindow!.frame,
-                  "Reset layout persists on the next launch")
+        try check(panels.selectedHistoryID == nil && !panels.showsSongDetails && panels.compact.isEmpty,
+                  "Sign-out clears history navigation and returns from mini-player")
 
-        afterReset.showSongInfo()
-        afterReset.songInfoWindow!.setFrameOrigin(CGPoint(x: screen.maxX + 10_000, y: screen.maxY + 10_000))
-        afterReset.save()
-        let missingMonitor = PandoraPanels(defaults: layoutDefaults, presentsWindows: false)
-        missingMonitor.loginDraftLoaded = true
-        missingMonitor.launch()
-        missingMonitor.player.connected = true
-        await flush()
-        try check(NSScreen.screens.contains { $0.visibleFrame.contains(missingMonitor.songInfoWindow!.frame) },
-                  "A window saved on a disconnected monitor returns fully onto an available screen")
-
-        defaults.removeObject(forKey: "mercuryWindowLayoutV1")
         let api = RadioTestAPI()
         api.trackArtworkURL = nil
         let session = RadioSession(pandora: api)
         let model = PlayerModel(session: session, audio: SilentStartupAudio(), defaults: defaults)
-        let automaticPanels = PandoraPanels(player: model, defaults: defaults, presentsWindows: false)
+        let automaticPanels = PandoraPanels(player: model, defaults: defaults, presentsWindows: false, usesSavedCredentials: false)
         automaticPanels.loginDraftLoaded = true
         automaticPanels.launch()
         let assertions = RadioAssertions()
@@ -496,8 +241,20 @@ struct StartupFlowChecks {
             return view.subviews.lazy.compactMap { findVolumeSlider($0) }.first
         }
         automaticPanels.mainWindow?.contentView?.layoutSubtreeIfNeeded()
-        guard let root = automaticPanels.mainWindow?.contentView,
-              let volumeSlider = findVolumeSlider(root), let volumeAction = volumeSlider.action else {
+        guard let root = automaticPanels.mainWindow?.contentView else {
+            throw NSError(domain: "MercuryVolumeSlider", code: 1)
+        }
+        try check(findVolumeSlider(root) == nil, "The collapsed player toolbar hides its volume slider")
+        let volumeWindow = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 120, height: 32),
+                                    styleMask: [.borderless], backing: .buffered, defer: false)
+        volumeWindow.isReleasedWhenClosed = false
+        volumeWindow.contentViewController = NSHostingController(rootView:
+            MacPlayerToolbar(showsVolume: .constant(true))
+                .environmentObject(model).environmentObject(automaticPanels))
+        await flush()
+        volumeWindow.contentView?.layoutSubtreeIfNeeded()
+        guard let volumeRoot = volumeWindow.contentView,
+              let volumeSlider = findVolumeSlider(volumeRoot), let volumeAction = volumeSlider.action else {
             throw NSError(domain: "MercuryVolumeSlider", code: 1)
         }
         try check(volumeSlider.minValue == 0 && volumeSlider.maxValue == 1 && volumeSlider.isContinuous,
@@ -507,32 +264,35 @@ struct StartupFlowChecks {
                   "Mercury volume cell retains a connected native action")
         try check(abs(model.volume - 0.27) < 0.0001,
                   "Mercury volume knob action updates playback volume through its binding")
-        try check(automaticPanels.songInfoWindow == nil, "Song Info does not open automatically by default")
+        try check(!automaticPanels.showsSongDetails, "Song details do not open automatically by default")
+        let trackBeforeBrowsing = model.currentPlaybackID
+        let stationBeforeBrowsing = model.stationToken
+        automaticPanels.selectHistory(model.songInfoEntries.first?.id)
+        try check(model.currentPlaybackID == trackBeforeBrowsing && model.stationToken == stationBeforeBrowsing,
+                  "Selecting history never changes playback")
+        automaticPanels.showNowPlaying()
         defaults.set(true, forKey: "showSongInfoOnFirstStation")
         session.selectStation(token: "two")
         try await assertions.wait("later station", until: { model.stationToken == "two" && !model.isLoading })
         await flush()
-        try check(automaticPanels.songInfoWindow == nil, "Enabling the setting after the first station waits until the next listening session")
+        try check(!automaticPanels.showsSongDetails, "The retired first-station preference does not open details when switching stations")
         session.signOut()
+        await flush()
         automaticPanels.loginDraftLoaded = true
         session.signIn(email: "fixture", password: "fixture")
-        try await assertions.wait("auto-open relogin", until: { model.connected })
+        try await assertions.wait("legacy-preference relogin", until: { model.connected })
         await flush()
-        try check(automaticPanels.songInfoWindow == nil, "Enabling auto-open does not open Song Info just on login")
         session.selectStation(token: "one")
-        try await assertions.wait("automatic Song Info", until: { automaticPanels.songInfoWindow != nil })
-        guard let automaticInfo = automaticPanels.songInfoWindow, let automaticStations = automaticPanels.stationsWindow else {
-            throw NSError(domain: "SongInfoAutoOpen", code: 1)
-        }
-        try check(automaticInfo.frame.minX == automaticStations.frame.maxX, "The saved setting opens Song Info attached to Stations on first selection")
-        automaticPanels.close(.songInfo)
-        var windowChanges = 0
-        let visibilityObserver = automaticPanels.objectWillChange.sink { windowChanges += 1 }
+        try await assertions.wait("first station with retired preference", until: { model.stationToken == "one" && !model.isLoading })
+        await flush()
+        try check(!automaticPanels.showsSongDetails && !automaticPanels.showsReadingView
+                  && automaticPanels.sidebarTab == .stations && automaticPanels.mainWindow != nil,
+                  "A saved first-station preference no longer replaces artwork after signing in")
+        automaticPanels.showNowPlaying()
         session.selectStation(token: "two")
         try await assertions.wait("no repeated auto-open", until: { model.stationToken == "two" && !model.isLoading })
         await flush()
-        try check(windowChanges == 0, "Changing stations does not reopen Song Info after the user hides it")
-        visibilityObserver.cancel()
+        try check(!automaticPanels.showsSongDetails, "Changing stations respects the user's return to Now Playing")
         session.signOut()
         automaticPanels.loginDraftLoaded = true
         print("Passed \(count) hidden startup-flow checks (no account or network requests)")

@@ -1,2 +1,9 @@
 // One app version across every supported destination.
-MARKETING_VERSION = 1.2.0
+MARKETING_VERSION = 1.3.0
+
+// A public checkout builds without managed capabilities.
+MERCURY_MAC_ENTITLEMENTS = MercuryRadio/LocalPlayback.entitlements
+MERCURY_IOS_ENTITLEMENTS =
+MERCURY_CLOUD_FLAG =
+#include? "Local.xcconfig"
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(MERCURY_CLOUD_FLAG)

@@ -2,13 +2,32 @@ import CloudKit
 import CryptoKit
 import Foundation
 
+/// Metadata only: never contains credentials, songs, stream URLs, or a queue.
+nonisolated struct SyncedStationSelection: Codable, Equatable, Sendable {
+    let stationToken: String
+    let selectedAt: Date
+    let shouldAutoplay: Bool
+    var changeID = UUID()
+    static func newest(_ first: Self?, _ second: Self?) -> Self? {
+        guard let first else { return second }
+        guard let second else { return first }
+        if first.selectedAt != second.selectedAt { return first.selectedAt > second.selectedAt ? first : second }
+        return first.changeID.uuidString > second.changeID.uuidString ? first : second
+    }
+}
+
 @MainActor
 protocol HistorySyncing: AnyObject {
     func synchronize(account: String, entries: [RadioSession.PlaybackEntry]) async throws -> [RadioSession.PlaybackEntry]
+    func synchronizeStation(account: String, selection: SyncedStationSelection?) async throws -> SyncedStationSelection?
+}
+extension HistorySyncing {
+    func synchronizeStation(account: String, selection: SyncedStationSelection?) async throws -> SyncedStationSelection? { selection }
 }
 
 /// Created lazily, only after this device's user opts in. No public database,
-/// credentials, stream URLs, or playback checkpoints are uploaded.
+/// credentials, stream URLs, or playback checkpoints are uploaded. Last-station
+/// selection/playing intent is exchanged separately as metadata only.
 @MainActor
 final class CloudHistorySync: HistorySyncing {
     static let containerIdentifier = "iCloud.app.mercuryradio.MercuryRadio"
@@ -78,6 +97,52 @@ final class CloudHistorySync: HistorySyncing {
         return merged
     }
 
+    func synchronizeStation(account: String, selection: SyncedStationSelection?) async throws -> SyncedStationSelection? {
+        guard try await container.accountStatus() == .available else { throw SyncError.noAccount }
+        let appleAccount = try await container.userRecordID()
+        let database = container.privateCloudDatabase
+        let key = SHA256.hash(data: Data(account.utf8)).map { String(format: "%02x", $0) }.joined()
+        // Separate zone keeps older apps' history pruning from deleting this state.
+        let zoneID = CKRecordZone.ID(zoneName: "LastStation-\(key)")
+        do { _ = try await database.recordZone(for: zoneID) }
+        catch let error as CKError where error.code == .zoneNotFound {
+            try Task.checkCancellation()
+            _ = try await database.save(CKRecordZone(zoneID: zoneID))
+        }
+        let id = CKRecord.ID(recordName: "selection", zoneID: zoneID)
+        for _ in 0..<3 {
+            try Task.checkCancellation()
+            let existing: CKRecord?
+            do { existing = try await database.record(for: id) }
+            catch let error as CKError where error.code == .unknownItem { existing = nil }
+            let remote: SyncedStationSelection?
+            if let existing {
+                guard let data = existing["payload"] as? Data else { throw SyncError.invalidData }
+                remote = try JSONDecoder().decode(SyncedStationSelection.self, from: data)
+                guard let remote, !remote.stationToken.isEmpty, remote.selectedAt.timeIntervalSince1970.isFinite else { throw SyncError.invalidData }
+            } else { remote = nil }
+            let winner = SyncedStationSelection.newest(selection, remote)
+            try Task.checkCancellation()
+            guard try await container.userRecordID() == appleAccount else { throw SyncError.accountChanged }
+            guard let winner, winner != remote else { return winner }
+            // Reuse the deployed record type/payload field in this distinct zone;
+            // no new production CloudKit schema is needed by existing installs.
+            let record = existing ?? CKRecord(recordType: "HistoryEntry", recordID: id)
+            record["payload"] = try JSONEncoder().encode(winner) as CKRecordValue
+            do {
+                let result = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged, atomically: true)
+                for value in result.saveResults.values { _ = try value.get() }
+                try Task.checkCancellation()
+                guard try await container.userRecordID() == appleAccount else { throw SyncError.accountChanged }
+                return winner
+            } catch let error as CKError where error.code == .serverRecordChanged || error.code == .batchRequestFailed {
+                // Read again and compare timestamps; never overwrite a newer device.
+                continue
+            }
+        }
+        throw SyncError.concurrentChange
+    }
+
     static func recoveryMessage(for error: Error) -> String {
         if let error = error as? SyncError { return error.localizedDescription }
         guard let error = error as? CKError else { return "Check your connection and try again." }
@@ -94,11 +159,12 @@ final class CloudHistorySync: HistorySyncing {
     }
 
     private enum SyncError: LocalizedError {
-        case noAccount, invalidData, accountChanged
+        case noAccount, invalidData, accountChanged, concurrentChange
         var errorDescription: String? {
             switch self {
+            case .concurrentChange: "Listening activity changed on another device. Try syncing again."
             case .accountChanged: "Your iCloud account changed. Try syncing again."
-            case .noAccount: "Sign in to iCloud in system settings to sync song history."
+            case .noAccount: "Sign in to iCloud in system settings to sync listening activity."
             case .invalidData: "The iCloud song history couldn’t be read. Your local history is safe."
             }
         }

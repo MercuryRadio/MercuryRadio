@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// Browsing saved history loads metadata; feedback on older entries leaves playback alone.
+/// Main-window detail content. Browsing a historical song never starts playback.
 struct SongInfoView: View {
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var panels: PandoraPanels
-    @State private var selection: UUID?
     @State private var info: PandoraSongInfo?
     @State private var isLoading = false
     @State private var failed = false
@@ -14,144 +13,54 @@ struct SongInfoView: View {
     @State private var creatingStation = false
     @State private var stationError: String?
     @State private var ratingError: String?
-    private var entries: [RadioSession.PlaybackEntry] { Array(player.songInfoEntries.reversed()) }
-    private var selected: RadioSession.PlaybackEntry? { entries.first { $0.id == selection } }
-    private var requestKey: String { "\(selection?.uuidString ?? "none")-\(retry)-\(player.connected)" }
+    private var selected: RadioSession.PlaybackEntry? {
+        let id = panels.selectedHistoryID ?? player.currentPlaybackID
+        return player.songInfoEntries.first { $0.id == id }
+    }
+    private var requestKey: String { "\(selected?.id.uuidString ?? "none")-\(retry)-\(player.connected)" }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                PanelWindowButtons(panel: .songInfo).fixedSize()
-                if panels.compact.contains(.songInfo) {
-                    ZStack {
-                        PanelDragHandle(panels: panels, panel: .songInfo, caption: "Song Info window header", showsCaption: false)
-                        HStack(spacing: 6) {
-                            artwork(player.artworkURL, edge: 22)
-                            TrackTicker(text: player.artist.isEmpty ? player.title : "\(player.artist) — \(player.title)")
-                        }.font(.system(size: 11)).allowsHitTesting(false)
-                    }.frame(maxWidth: .infinity).frame(height: 28)
-                } else {
-                    PanelDragHandle(panels: panels, panel: .songInfo, caption: "Song Info window header", showsCaption: false)
-                        .frame(maxWidth: .infinity).frame(height: 28)
-                }
-                PanelOptionsMenu(panel: .songInfo)
-            }.padding(.horizontal, 10).frame(height: 36)
-                .overlay {
-                    if !panels.compact.contains(.songInfo) { ExpandedPanelTitle(title: "Song Info") }
-                }
-            if !panels.compact.contains(.songInfo) {
-                HSplitView {
-                    historyList.frame(minWidth: 190, idealWidth: 220, maxWidth: 240)
-                    detail.frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
-                }
+        detail
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .disclosureGroupStyle(SongInfoDisclosureStyle())
+            .onChange(of: selected?.id) { _, _ in
+                showsLyrics = false
+                showsBiography = false
             }
-        }
-        .background(PanelBackgroundDrag(panels: panels, panel: .songInfo))
-        .disclosureGroupStyle(SongInfoDisclosureStyle())
-        .onAppear { reconcileSelection() }
-        .onChange(of: entries.map(\.id)) { _, _ in reconcileSelection() }
-        .onChange(of: panels.compact.contains(.songInfo)) { _, _ in
-            selection = player.currentPlaybackID ?? entries.first?.id
-        }
-        .onChange(of: selection) { _, _ in
-            showsLyrics = false; showsBiography = false
-        }
-        .onChange(of: player.connected) { _, connected in
-            if !connected { selection = nil; info = nil; failed = false; isLoading = false; ratingError = nil }
-        }
-        .task(id: requestKey) {
-            info = nil; failed = false; isLoading = false
-            guard player.connected, let selected else { return }
-            let id = selected.id
-            isLoading = true
-            do {
-                let result = try await player.songInfo(for: selected.track)
-                try Task.checkCancellation()
-                guard selection == id, player.connected else { return }
-                info = result; isLoading = false
-            } catch is CancellationError {
-                // The replacement task owns the current selection's loading state.
-            } catch {
-                guard !Task.isCancelled, selection == id, player.connected else { return }
-                failed = true; isLoading = false
-            }
-        }
-        .alert("Couldn’t rate song", isPresented: Binding(get: { ratingError != nil }, set: { if !$0 { ratingError = nil } })) {
-            Button("OK") { ratingError = nil }
-        } message: { Text(ratingError ?? "") }
-        .alert("Couldn’t create station", isPresented: Binding(get: { stationError != nil }, set: { if !$0 { stationError = nil } })) {
-            Button("OK") { stationError = nil }
-        } message: { Text(stationError ?? "") }
+            .task(id: requestKey, loadDetails)
+            .alert("Couldn’t rate song", isPresented: Binding(get: { ratingError != nil }, set: { if !$0 { ratingError = nil } })) {
+                Button("OK") { ratingError = nil }
+            } message: { Text(ratingError ?? "") }
+            .alert("Couldn’t create station", isPresented: Binding(get: { stationError != nil }, set: { if !$0 { stationError = nil } })) {
+                Button("OK") { stationError = nil }
+            } message: { Text(stationError ?? "") }
     }
-    private func reconcileSelection() {
-        if panels.compact.contains(.songInfo) {
-            selection = player.currentPlaybackID ?? entries.first?.id
-            return
-        }
-        if let selection, entries.contains(where: { $0.id == selection }) { return }
-        selection = entries.first?.id
-    }
-    private var historyList: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if entries.isEmpty {
-                Text("Songs appear here as they start playing.")
-                    .font(.callout).foregroundStyle(.secondary).padding(16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List(entries, selection: $selection) { entry in
-                    HStack(spacing: 10) {
-                        artwork(entry.track.artworkURL, edge: 42)
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 4) {
-                                Text(entry.track.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
-                                if entry.id == player.currentPlaybackID {
-                                    Image(systemName: "speaker.wave.2.fill").font(.caption2)
-                                        .foregroundStyle(selection == entry.id ? Color.primary : MercuryTheme.accent).accessibilityLabel("Current song")
-                                }
-                                if entry.rating != .none {
-                                    Image(systemName: entry.rating == .up ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
-                                        .font(.caption2).foregroundStyle(selection == entry.id ? Color.primary : MercuryTheme.accent)
-                                        .accessibilityLabel("\(entry.rating == .up ? "Thumbs up" : "Thumbs down") on \(entry.station)")
-                                        .help("\(entry.rating == .up ? "Thumbs up" : "Thumbs down") on \(entry.station)")
-                                }
-                            }
-                            Text(entry.track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            Label(entry.station, systemImage: "antenna.radiowaves.left.and.right")
-                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                .help("Station: \(entry.station)")
-                                .accessibilityLabel("Station: \(entry.station)")
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                    }.padding(.vertical, 1).tag(entry.id).listRowSeparator(.hidden)
-                        .contextMenu {
-                            Button("Thumbs Up") { rate(entry, positive: true) }
-                                .help("Thumbs up on \(entry.station)")
-                                .accessibilityLabel("Thumbs up on \(entry.station)")
-                                .disabled(!player.canRateHistoryEntry(entry))
-                            Button("Thumbs Down") { rate(entry, positive: false) }
-                                .help("Thumbs down on \(entry.station)")
-                                .accessibilityLabel("Thumbs down on \(entry.station)")
-                                .disabled(!player.canRateHistoryEntry(entry))
-                            Divider()
-                            Button("Create Station from Song") { createStation(from: entry) }
-                                .disabled(!player.connected || creatingStation || entry.track.token.isEmpty)
-                            Divider()
-                            PandoraLinkMenu(song: entry.track)
-                        }
-                }.listStyle(.plain).scrollContentBackground(.hidden)
-                    .accessibilityLabel("Current song and saved song history")
-            }
-            Text("\(entries.count) songs · Recent history")
-                .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.vertical, 10)
-            if let error = player.historyStorageError {
-                Text(error).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.bottom, 10)
-            }
+
+    private func loadDetails() async {
+        info = nil
+        failed = false
+        isLoading = false
+        guard player.connected, let selected else { return }
+        let id = selected.id
+        isLoading = true
+        do {
+            let result = try await player.songInfo(for: selected.track)
+            try Task.checkCancellation()
+            guard self.selected?.id == id, player.connected else { return }
+            info = result
+            isLoading = false
+        } catch is CancellationError {
+        } catch {
+            guard !Task.isCancelled, self.selected?.id == id else { return }
+            failed = true
+            isLoading = false
         }
     }
     @ViewBuilder private var detail: some View {
         if let selected {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    artwork(info?.albumArtworkURL ?? selected.track.artworkURL, edge: 180)
+                    artwork(info?.albumArtworkURL ?? selected.track.artworkURL, edge: 240)
                         .frame(maxWidth: .infinity)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(selected.track.title).font(.title2.bold())
@@ -175,6 +84,11 @@ struct SongInfoView: View {
                         }.help(selected.rating == .up ? "Remove thumbs up" : "Thumbs up on \(selected.station)").accessibilityLabel(selected.rating == .up ? "Remove thumbs up" : "Thumbs up on \(selected.station)")
                         if player.ratingHistoryID == selected.id { ProgressView().controlSize(.small) }
                     }.buttonStyle(.plain).font(.system(size: 16)).disabled(!player.canRateHistoryEntry(selected))
+                    Menu("Song Actions", systemImage: "ellipsis.circle") {
+                        Button("Create Station from Song") { createStation(from: selected) }
+                            .disabled(!player.connected || creatingStation || selected.track.token.isEmpty)
+                        PandoraLinkMenu(song: selected.track)
+                    }.menuStyle(.borderlessButton).fixedSize()
                     if isLoading { ProgressView("Loading song details…").controlSize(.small) }
                     if failed {
                         VStack(alignment: .leading, spacing: 8) {
@@ -189,7 +103,7 @@ struct SongInfoView: View {
                         lyricsSection
                         biographySection(artist: selected.track.artist)
                     }
-                }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(32).frame(maxWidth: .infinity, alignment: .leading)
             }.id(selected.id)
         } else {
             VStack(spacing: 10) {
@@ -208,6 +122,7 @@ struct SongInfoView: View {
                 let station = try await player.createStation(trackToken: entry.track.token)
                 panels.search = ""
                 player.selectStation(token: station.id)
+                panels.showStations()
             } catch is CancellationError {} catch {
                 if player.connected { stationError = "“\(entry.track.title)”\n\(error.localizedDescription)" }
             }

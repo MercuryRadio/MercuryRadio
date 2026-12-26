@@ -11,22 +11,34 @@ enum PandoraCredentials {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
          kSecAttrAccount as String: "login"]
     }
-    static func read() -> Login? {
+    static func read() -> Login? { try? readForStartup() }
+    /// Preserve temporary Keychain failures so locked startup can retry on unlock.
+    static func readForStartup() throws -> Login? {
         var query = query
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var value: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &value) == errSecSuccess, let data = value as? Data else { return nil }
+        let status = SecItemCopyMatching(query as CFDictionary, &value)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw failure(status) }
+        guard let data = value as? Data else { return nil }
         return try? JSONDecoder().decode(Login.self, from: data)
     }
     static func save(email: String, password: String) throws {
         let data = try JSONEncoder().encode(Login(email: email, password: password))
-        let values: [String: Any] = [kSecValueData as String: data]
+        var values: [String: Any] = [kSecValueData as String: data]
+        // CarPlay can launch while locked. Remains device-local and requires one
+        // unlock after reboot; updating also migrates previously saved logins.
+        #if os(iOS)
+        values[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        #endif
         var status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
         if status == errSecItemNotFound {
             var item = query
-            item[kSecValueData as String] = data
+            item.merge(values) { _, new in new }
+            #if !os(iOS)
             item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            #endif
             status = SecItemAdd(item as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw failure(status) }

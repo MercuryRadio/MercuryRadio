@@ -56,14 +56,15 @@ struct MercuryArtworkImage: View {
     }
 }
 
-/// Shared artwork fallback: the original logo silhouette in two adaptive tones.
-/// The caller clips it to the same rounded square as the loaded artwork.
+/// Shared artwork fallback. The logo can sit over the caller's own backdrop.
 struct MercuryArtworkPlaceholder: View {
+    var showsBackground = true
+
     var body: some View {
         GeometryReader { geometry in
             let edge = min(geometry.size.width, geometry.size.height)
             ZStack {
-                Rectangle().fill(.quaternary)
+                if showsBackground { Rectangle().fill(.quaternary) }
                 MercuryLogoContour().fill(.secondary)
                     .frame(width: edge * 0.9, height: edge * 0.9)
             }
@@ -401,10 +402,20 @@ private nonisolated struct MercuryDropletReflection: Shape {
 }
 #endif
 
-#if os(iOS)
 /// Small, deterministic color samples; no full-resolution filters or per-frame
 /// image decoding. Premultiplied transparent pixels do not darken the palette.
 nonisolated enum MercuryArtworkPalette {
+    // Bound the brightness of the ambient layer before the four light pools
+    // overlap. A common scale keeps each sample's hue and leaves the cover intact.
+    static func ambientSample(_ rgb: SIMD3<Double>, dark: Bool) -> SIMD3<Double> {
+        let brightness = 0.2126 * rgb.x + 0.7152 * rgb.y + 0.0722 * rgb.z
+        if dark && brightness > 0.26 { return rgb * (0.26 / brightness) }
+        if !dark && brightness < 0.58 {
+            return 1 - (1 - rgb) * (0.42 / (1 - brightness))
+        }
+        return rgb
+    }
+
     static let fallback: [SIMD3<Double>] = [
         .init(0.10, 0.16, 0.22), .init(0.12, 0.10, 0.20),
         .init(0.08, 0.19, 0.18), .init(0.12, 0.13, 0.18)
@@ -446,4 +457,3 @@ nonisolated enum MercuryArtworkPalette {
         }
     }
 }
-#endif

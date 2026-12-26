@@ -150,8 +150,8 @@ final class MercuryMenuBarController: NSObject, NSMenuDelegate {
             (player.isPlaying ? "Pause" : "Play", "play", player.connected && player.stationToken != nil),
             ("Skip Song", "skip", player.connected && player.stationToken != nil && !player.isLoading),
             ("Thumbs Up", "up", player.canRate), ("Thumbs Down", "down", player.canRate),
-            ("Tired of This Song", "tired", player.canRate), ("Show Player", "player", true),
-            ("Show Stations", "stations", player.connected), ("Show Song Info", "info", player.connected)
+            ("Tired of This Song", "tired", player.canRate), ("Show Main Window", "player", true), ("Mini Player", "mini", player.connected),
+            ("Show Stations", "stations", player.connected), ("Song History", "info", player.connected)
         ] {
             let item = NSMenuItem(title: title, action: #selector(performAction(_:)), keyEquivalent: "")
             item.target = self; item.representedObject = action; item.isEnabled = enabled
@@ -198,9 +198,10 @@ final class MercuryMenuBarController: NSObject, NSMenuDelegate {
         change.isEnabled = player.connected && !stations.items.isEmpty
         menu.addItem(change)
         menu.addItem(.separator())
-        add("Show Player", operation: "player", symbol: "play.rectangle")
+        add("Show Main Window", operation: "player", symbol: "play.rectangle")
+        add("Mini Player", operation: "mini", symbol: "pip.enter", enabled: player.connected)
         add("Show Stations", operation: "stations", symbol: "list.bullet", enabled: player.connected)
-        add("Show Song Info", operation: "info", symbol: "clock.arrow.circlepath", enabled: player.connected)
+        add("Song History", operation: "info", symbol: "clock.arrow.circlepath", enabled: player.connected)
         if !player.connected { add("Sign In…", operation: "login") }
         menu.addItem(.separator())
         add("Settings…", operation: "settings", key: ",")
@@ -228,6 +229,7 @@ final class MercuryMenuBarController: NSObject, NSMenuDelegate {
         case "down": player.rateCurrentTrack(positive: false)
         case "tired": player.tiredOfSong()
         case "player": show { panels.showPlayer() }
+        case "mini": show { panels.enterMiniPlayer() }
         case "stations": show { panels.showStations() }
         case "info": show { panels.showSongInfo() }
         case "login": show { panels.showPlayer(); player.focusLogin() }

@@ -28,6 +28,7 @@ final class PlayerModel: ObservableObject {
     }
     @Published private(set) var playbackHistory: [RadioSession.PlaybackEntry] = []
     @Published private(set) var ratingHistoryID: UUID?
+    let historySyncAvailable: Bool
     @Published private(set) var historySyncEnabled: Bool
     @Published private(set) var historySyncStatus = "Off"
     @Published private(set) var isSyncingHistory = false
@@ -37,6 +38,15 @@ final class PlayerModel: ObservableObject {
     private var historySyncRequested = false
     private var historySyncTask: Task<Void, Never>?
     private var historySyncTimer: Task<Void, Never>?
+    private var lastStationSelection: SyncedStationSelection?
+    private var startupRestore: (connection: Int, action: Int)?
+    private var startupRestoreTask: Task<Void, Never>?
+    private let startupSyncTimeout: Duration
+    private var stationSelectionKey: String? {
+        guard let account = session.historyAccountIdentifier else { return nil }
+        let hash = SHA256.hash(data: Data(account.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "lastStationSelection." + hash
+    }
     @Published private(set) var historyStorageError: String?
     @Published private(set) var playbackStorageError: String?
     @Published var station = ""
@@ -69,14 +79,28 @@ final class PlayerModel: ObservableObject {
         self.init(session: RadioSession(pandora: pandora, historyStore: FilePlaybackHistoryStore(), playbackStore: FilePlaybackStateStore()), audio: AVPlayerPlayback())
     }
 
-    init(session: RadioSession, audio: any AudioPlayback, defaults: UserDefaults = .standard, historySync: any HistorySyncing = CloudHistorySync()) {
+    init(session: RadioSession, audio: any AudioPlayback, defaults: UserDefaults = .standard, historySync: any HistorySyncing = CloudHistorySync(), startupSyncTimeout: Duration = .seconds(5)) {
         stationOrder = defaults.string(forKey: "stationOrder").flatMap(StationOrder.init(rawValue:)) ?? .recentlyPlayed
         showQuickMix = defaults.object(forKey: "showQuickMix") as? Bool ?? true
+        self.startupSyncTimeout = startupSyncTimeout
         self.historySync = historySync
-        historySyncEnabled = defaults.bool(forKey: "syncSongHistoryWithICloud")
+        #if MERCURY_CLOUD && (os(macOS) || os(iOS))
+        historySyncAvailable = true
+        #else
+        // An unprovisioned build must never open CKContainer, even if a
+        // previous installation left the sync preference enabled.
+        historySyncAvailable = !(historySync is CloudHistorySync)
+        #endif
+        historySyncEnabled = historySyncAvailable && defaults.bool(forKey: "syncSongHistoryWithICloud")
         self.session = session; self.audio = audio; self.defaults = defaults
+        #if os(iOS)
+        // iPhone and iPad use the current output's system volume. Keep player
+        // gain at unity so old app mute and volume preferences cannot attenuate it.
+        volume = 1
+        #else
         let saved = defaults.object(forKey: "pandoraVolume") as? Double ?? 0.5
         volume = saved.isFinite ? min(1, max(0, saved)) : 0.5
+        #endif
         let mutedVolume = defaults.double(forKey: "pandoraVolumeBeforeMute")
         volumeBeforeMute = mutedVolume.isFinite && mutedVolume > 0 ? min(1, mutedVolume) : 0.5
         audio.volume = volume
@@ -89,6 +113,7 @@ final class PlayerModel: ObservableObject {
             case .play(let track):
                 self.resumingPlaybackID = self.session.state.resumePosition == nil ? nil : self.session.state.playbackID
                 self.audio.start(track.url, at: self.session.state.resumePosition ?? 0)
+                self.rememberStationSelection(playing: true)
             case .requestLogin: self.focusLogin()
             case .failure(let error): self.error = error.localizedDescription
             }
@@ -124,6 +149,7 @@ final class PlayerModel: ObservableObject {
     isolated deinit {
         historySyncTask?.cancel()
         historySyncTimer?.cancel()
+        startupRestoreTask?.cancel()
     }
 
     private func present(_ state: RadioSession.State) {
@@ -162,20 +188,51 @@ final class PlayerModel: ObservableObject {
         }
         updateHistorySync(historyChanged: historyChanged || didConnect)
         if didConnect && autoplayLastStation {
-            let revision = connectionRevision
-            Task { @MainActor [weak self] in
-                guard let self, self.connected, self.connectionRevision == revision, self.autoplayLastStation else { return }
-                self.session.restoreLastStation()
+            startupRestore = (connectionRevision, playbackActionRevision)
+            startupRestoreTask?.cancel()
+            startupRestoreTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.historySyncEnabled {
+                    // Bound cloud startup: offline/slow iCloud never prevents playback.
+                    do { try await Task.sleep(for: self.startupSyncTimeout) } catch { return }
+                }
+                self.finishStartupRestore()
             }
         }
     }
 
+    private func finishStartupRestore() {
+        guard let pending = startupRestore else { return }
+        startupRestore = nil
+        startupRestoreTask?.cancel(); startupRestoreTask = nil
+        guard connected, connectionRevision == pending.connection,
+              playbackActionRevision == pending.action, autoplayLastStation,
+              session.state.stationToken == nil else { return }
+        let selection = historySyncEnabled ? lastStationSelection : nil
+        session.restoreLastStation(stationToken: selection?.stationToken,
+                                   shouldAutoplay: selection?.shouldAutoplay ?? true)
+    }
+
+    private func rememberStationSelection(playing: Bool) {
+        guard connected, let stationToken = session.state.stationToken else { return }
+        lastStationSelection = SyncedStationSelection(stationToken: stationToken, selectedAt: Date(), shouldAutoplay: playing)
+        persistStationSelection()
+        syncHistoryNow()
+    }
+
+    private func persistStationSelection() {
+        guard let key = stationSelectionKey, let selection = lastStationSelection,
+              let data = try? JSONEncoder().encode(selection) else { return }
+        defaults.set(data, forKey: key)
+    }
+
     /// This preference stays on this device; opting in never opts in another device.
     func setHistorySyncEnabled(_ enabled: Bool) {
-        guard enabled != historySyncEnabled else { return }
+        guard historySyncAvailable, enabled != historySyncEnabled else { return }
         historySyncEnabled = enabled
         defaults.set(enabled, forKey: "syncSongHistoryWithICloud")
         stopHistorySync()
+        if !enabled { finishStartupRestore() }
         updateHistorySync(historyChanged: true)
     }
 
@@ -191,9 +248,15 @@ final class PlayerModel: ObservableObject {
         if historySyncAccount != account {
             stopHistorySync()
             historySyncAccount = account
+            lastStationSelection = stationSelectionKey.flatMap { defaults.data(forKey: $0) }
+                .flatMap { try? JSONDecoder().decode(SyncedStationSelection.self, from: $0) }
+            if account == nil {
+                startupRestore = nil
+                startupRestoreTask?.cancel(); startupRestoreTask = nil
+            }
         }
         guard historySyncEnabled else { historySyncStatus = "Off"; return }
-        guard account != nil else { historySyncStatus = "Sign in to Pandora to sync song history."; return }
+        guard account != nil else { historySyncStatus = "Sign in to Pandora to sync listening activity."; return }
         if historySyncTimer == nil {
             historySyncTimer = Task { @MainActor [weak self] in
                 while !Task.isCancelled {
@@ -224,6 +287,19 @@ final class PlayerModel: ObservableObject {
                 self.historySyncRequested = false
                 self.historySyncStatus = "Syncing…"
                 do {
+                    var stationSyncError: Error?
+                    do {
+                        let selection = try await self.historySync.synchronizeStation(account: account, selection: self.lastStationSelection)
+                        try Task.checkCancellation()
+                        guard revision == self.historySyncGeneration, self.historySyncEnabled,
+                              self.session.historyAccountIdentifier == account else { return }
+                        self.lastStationSelection = SyncedStationSelection.newest(self.lastStationSelection, selection)
+                        self.persistStationSelection()
+                    } catch is CancellationError { return }
+                    catch { stationSyncError = error }
+                    guard !Task.isCancelled, revision == self.historySyncGeneration,
+                          self.historySyncEnabled, self.session.historyAccountIdentifier == account else { return }
+                    self.finishStartupRestore()
                     let entries = try await self.historySync.synchronize(account: account, entries: self.playbackHistory)
                     try Task.checkCancellation()
                     guard revision == self.historySyncGeneration, self.historySyncEnabled,
@@ -231,10 +307,15 @@ final class PlayerModel: ObservableObject {
                     // Merge into the latest local state, including songs or feedback
                     // recorded while the network request was in flight.
                     self.session.mergePlaybackHistory(entries, account: account)
-                    self.historySyncStatus = "Last synced \(Date().formatted(date: .omitted, time: .shortened))"
+                    if let stationSyncError {
+                        self.historySyncStatus = "History synced. Station sync unavailable. \(CloudHistorySync.recoveryMessage(for: stationSyncError))"
+                    } else {
+                        self.historySyncStatus = "Last synced \(Date().formatted(date: .omitted, time: .shortened))"
+                    }
                 } catch is CancellationError { return }
                 catch {
                     guard !Task.isCancelled, revision == self.historySyncGeneration else { return }
+                    self.finishStartupRestore()
                     self.historySyncStatus = "Sync unavailable. Your local history is safe. \(CloudHistorySync.recoveryMessage(for: error))"
                     return
                 }
@@ -269,8 +350,9 @@ final class PlayerModel: ObservableObject {
         guard !isLoading else { return }
         if audio.canResume && currentTrack != nil { session.setPlaybackIntent(playing: true); audio.play() }
         else { session.resumePlayback() }
+        rememberStationSelection(playing: true)
     }
-    func pause() { playbackActionRevision += 1; session.setPlaybackIntent(playing: false); audio.pause(); session.cancelLoading() }
+    func pause() { playbackActionRevision += 1; session.setPlaybackIntent(playing: false); audio.pause(); session.cancelLoading(); rememberStationSelection(playing: false) }
     func toggle() { isPlaying || isLoading ? pause() : play() }
     func next() { playbackActionRevision += 1; session.next() }
     func tiredOfSong() { session.tiredOfSong() }
@@ -284,9 +366,13 @@ final class PlayerModel: ObservableObject {
     func unmute() { setVolume(volumeBeforeMute > 0 ? volumeBeforeMute : 0.5) }
     func toggleMute() { volume > 0 ? mute() : unmute() }
     func setVolume(_ value: Double) {
+        #if os(iOS)
+        volume = 1; audio.volume = 1
+        #else
         guard value.isFinite else { return }
         volume = min(1, max(0, value)); audio.volume = volume
         defaults.set(volume, forKey: "pandoraVolume")
+        #endif
     }
     func focusLogin() { loginFocusRequest += 1 }
     func signIn(email: String, password: String, remember: Bool) {
@@ -298,6 +384,11 @@ final class PlayerModel: ObservableObject {
         }
     }
     func cancelLogin() { session.cancelLogin() }
+    /// iOS may suspend or kill the process without a termination callback.
+    /// Save the last station/clock without pausing background audio or converting
+    /// buffering/shutdown audio state into a user Pause command.
+    func checkpointPlayback() { session.savePlaybackState() }
+
     func prepareForTermination() {
         stopHistorySync()
         audio.pause()
@@ -319,8 +410,8 @@ final class PlayerModel: ObservableObject {
     func addStationSeed(token: String, musicToken: String) async throws -> PandoraStationSeed { try await session.addStationSeed(token: token, musicToken: musicToken) }
     func removeStationSeed(token: String, id: String) async throws { try await session.removeStationSeed(token: token, id: id) }
     func removeStationFeedback(token: String, id: String) async throws { try await session.removeStationFeedback(token: token, id: id) }
-    func selectStation(token: String) { playbackActionRevision += 1; session.selectStation(token: token) }
-    func selectStation(_ index: Int) { playbackActionRevision += 1; session.selectStation(index) }
+    func selectStation(token: String) { playbackActionRevision += 1; session.selectStation(token: token); rememberStationSelection(playing: true) }
+    func selectStation(_ index: Int) { playbackActionRevision += 1; session.selectStation(index); rememberStationSelection(playing: true) }
     func rateCurrentTrack(positive: Bool) { session.rateCurrentTrack(positive: positive) }
 }
 

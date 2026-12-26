@@ -449,10 +449,16 @@ final class RadioSession {
         if changedStation { refreshHistory() }
     }
     /// Called after authentication; disabled autoplay leaves this pending for a manual selection.
-    func restoreLastStation() {
-        guard state.connected, state.stationToken == nil, let resume = pendingResume,
-              let index = state.stations.firstIndex(where: { $0.stationToken == resume.stationToken }) else { return }
-        selectStation(index, autoplay: resume.shouldAutoplay != false)
+    func restoreLastStation(stationToken: String? = nil, shouldAutoplay: Bool = true) {
+        guard state.connected, state.stationToken == nil else { return }
+        if let stationToken, let index = state.stations.firstIndex(where: { $0.stationToken == stationToken }) {
+            // A different station must fetch its own fresh stream, never replay
+            // a song or queue cached on another device.
+            selectStation(index, autoplay: shouldAutoplay)
+        } else if let resume = pendingResume,
+                  let index = state.stations.firstIndex(where: { $0.stationToken == resume.stationToken }) {
+            selectStation(index, autoplay: resume.shouldAutoplay != false)
+        }
     }
     /// Explicit user intent is independent of buffering or the pause used at shutdown.
     func setPlaybackIntent(playing: Bool) {

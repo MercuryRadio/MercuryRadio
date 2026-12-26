@@ -7,8 +7,7 @@ struct MercuryRadioApp: App {
     @StateObject private var presence = AppPresence.shared
     private var player: PlayerModel { panels.player }
     init() {
-        // Opt out of AppKit's automatic full-screen menu item before launch.
-        UserDefaults.standard.set(false, forKey: "NSFullScreenMenuItemEverywhere")
+        UserDefaults.standard.removeObject(forKey: "NSFullScreenMenuItemEverywhere")
     }
     var body: some Scene {
         Settings { AppearanceSettingsView().environmentObject(panels).environmentObject(player).environmentObject(presence) }
@@ -26,6 +25,8 @@ private struct PandoraCommands: Commands {
             Button("Check for Updates…") { MercuryUpdater.shared.check() }.disabled(!MercuryUpdater.shared.configured)
         }
         CommandGroup(replacing: .toolbar) {
+            Button(panels.sidebarVisible ? "Hide Sidebar" : "Show Sidebar", action: panels.toggleSidebar)
+                .keyboardShortcut("s", modifiers: [.command, .control]).disabled(!player.connected)
             Toggle("Always on Top", isOn: $panels.alwaysOnTop)
         }
         CommandMenu("Playback") {
@@ -41,18 +42,24 @@ private struct PandoraCommands: Commands {
             Button("Volume Up") { player.changeVolume(by: 0.05) }.keyboardShortcut(.upArrow, modifiers: .command)
             Button("Volume Down") { player.changeVolume(by: -0.05) }.keyboardShortcut(.downArrow, modifiers: .command)
             Button("Mute / Unmute", action: player.toggleMute).keyboardShortcut("m", modifiers: [.command, .shift])
+            if let track = player.currentTrack {
+                Divider()
+                Menu("Open on Pandora") {
+                    PandoraLinkMenu(song: PandoraHistorySong(track))
+                }
+            }
         }
         CommandGroup(replacing: .windowSize) {
             Button("Minimize Player", action: panels.minimizePlayer).keyboardShortcut("m")
-            Button(panels.compact.contains(.player) ? "Expand Player" : "Compact Player") { panels.toggleCompact(.player) }
-                .keyboardShortcut("1", modifiers: [.command, .shift])
-            Button(panels.compact.contains(.stations) ? "Expand Stations" : "Compact Stations") { panels.toggleCompact(.stations) }
-                .keyboardShortcut("2", modifiers: [.command, .shift]).disabled(!player.connected)
+            Button(panels.compact.contains(.player) ? "Open Main Window" : "Switch to Mini Player") { panels.toggleCompact(.player) }
+                .keyboardShortcut("1", modifiers: [.command, .shift]).disabled(!player.connected)
         }
         CommandGroup(after: .windowArrangement) {
-            Button("Show Player", action: panels.showPlayer).keyboardShortcut("1")
+            Button("Now Playing", action: panels.showNowPlaying).keyboardShortcut("1")
+            Button(panels.showsReadingView ? "Show Artwork" : "Read Song Information", action: panels.toggleReadingView)
+                .keyboardShortcut("i").disabled(!player.connected || player.currentPlaybackID == nil)
             Button("Show Stations", action: panels.showStations).keyboardShortcut("2").disabled(!player.connected)
-            Button("Show Song Info", action: panels.showSongInfo).keyboardShortcut("3").disabled(!player.connected)
+            Button("Song History", action: panels.showSongInfo).keyboardShortcut("3").disabled(!player.connected)
         }
         CommandMenu("Account") {
             Button("Sign In") { panels.showPlayer(); player.focusLogin() }.disabled(player.connected)

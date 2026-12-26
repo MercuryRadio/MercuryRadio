@@ -1,6 +1,166 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 — Source release · 2026-12-25
+
+- Adjusted the ambient background on Mac, iPhone, and iPad to keep controls
+  readable with pale covers. The Mac mini-player uses the same adjustment.
+- Aligned station creation on iPhone and iPad with Mac. Use **+** to find an
+  artist, song, or genre and confirm the selection. List search filters existing stations.
+- Added an adaptive cover, album colors, glass metadata, and playback progress
+  on Apple TV and Apple Vision Pro. Updated the Mac song card for Liquid Glass.
+- Made managed signing capabilities optional for source builds. Local playback
+  and history work without a CloudKit container. See [build notes](docs/release-1.3.0.md).
+- Added checks for unprovisioned builds with a saved iCloud preference.
+
+- Moved the mini-player station name into its title bar and centered the artwork
+  vertically below the toolbar, removing the duplicate station label.
+
+- Set the Mac mini-player to a fixed 400 × 200 points, preserving artwork and playback-control alignment.
+
+- Replaced the player options menu with main/mini-player, information, and volume
+  controls in the title bar. Volume expands over the neighboring buttons;
+  previous menu actions are available in the Mac menu bar. Removed the lower
+  volume slider and card information button, keeping playback controls centered.
+
+- Removed the Integrations tab from Mac Settings.
+
+- Enlarged mini-player artwork and aligned its bottom edge with a tighter
+  playback row on the right, with song information above the controls.
+
+- Simplified the Mac reader to Artist and Lyrics, with Artist selected by default;
+  removed the redundant Details tab.
+
+- Kept the Mac song information reader transparent so opening lyrics, artist
+  information preserves the window's ambient background.
+
+- Simplified Mac Settings: removed automatic first-station details, renamed the
+  window reset action, moved shortcuts to their own tab, and grouped app visibility,
+  menu bar, and Dock controls under Appearance. Existing appearance choices are retained.
+
+- Restored the Mac's artwork-derived ambient background across the whole window,
+  including the sidebar and title bar, with the iPad's slow,
+  drifting color pools and gentle color transitions between songs. Motion pauses
+  when the window is hidden or occluded; Reduce Motion keeps the colors still,
+  and increased contrast or Reduce Transparency uses a solid background.
+
+- Added a dedicated Mac reading view for lyrics, artist biographies, and song
+  details. It preserves sidebar navigation and playback controls, stays open
+  across songs, and supports selectable lyrics, service attribution, missing
+  lyrics and retry states. Use the info button or Command-I to switch views.
+
+- Made the Mac main window a compact, fixed 640 × 680 points with a collapsible
+  sidebar. Existing artwork sizing is preserved; old saved window sizes now
+  restore at the fixed dimensions.
+
+- Redesigned the Mac interface around one window with a collapsible
+  Stations/History sidebar, visible search, inline song details, and persistent
+  playback controls. Added a dedicated mini-player that preserves the main
+  window’s browsing state. Native window controls provide standard close and minimize
+  actions. The new layout preferences are separate from legacy panel frames.
+
+- iPhone and iPad playback now follows the system volume for the current output.
+  Adjust it with the hardware buttons or Control Center. Old app volume settings
+  are ignored on iOS. Mac keeps its independent volume slider and saved preference.
+
+- On iPhone and iPad, the selected station name has a dedicated row below the
+  header buttons and can wrap to two lines.
+
+- Fixed hard bands at the top and bottom of the iPad player by extending the
+  artwork placeholder and playback shading through the window's safe areas.
+  Playback shading continues beneath the open sidebar. When artwork is missing,
+  the placeholder logo sits over the same ambient background as the sidebar.
+- Added transient stream recovery: three delayed retries (2/5/10 seconds), a
+  20-second no-progress buffering grace, and a 60-second recovery budget. Retries
+  preserve the song position and cancel on Pause, Skip, station change, or shutdown.
+  Ten seconds of stable progress restores the retry budget. Permanent errors
+  still report promptly; system audio interruptions respect iOS's resume decision.
+
+- Added Apple's native audio-output/AirPlay picker to the player header on
+  iPhone and iPad. Controls stay visible while choosing an output. Google Cast was
+  deferred; no Cast SDK or additional network-discovery permissions are included.
+
+- Expanded the existing iCloud opt-in to sync listening activity: history plus
+  last station and playing/paused intent. Startup checks the newest device choice
+  with a five-second fallback, fetches fresh audio for a different station, and
+  never switches active listening in response to a later cloud update. Local
+  audio checkpoints, stream URLs, and queues remain on-device. Existing opt-ins
+  are preserved; both devices need the update to exchange station selections.
+
+- Added a circled information button to the song card on iPhone and iPad.
+  It opens song details, lyrics, and artist information
+  with a Done button. Use the main player to rate the current song.
+  Removed the redundant CarPlay information button; CarPlay retains rating
+  controls, and song lyrics remain on the phone/iPad/Mac.
+
+- Replaced CarPlay's sort popup with a native scrollable list so all five sort
+  options remain reachable on smaller car displays. Selecting an option returns
+  to Stations; Back leaves the sort unchanged.
+
+- CarPlay can restore a remembered Pandora login while the iPhone is locked after
+  its first unlock since restart. Existing saved logins migrate on successful
+  sign-in. Temporarily inaccessible Keychain items wait for unlock without
+  consuming the startup attempt; saved playing/paused intent remains respected.
+
+- Widened the native iPhone landscape tab bar and scaled its width with the
+  system text size, bounded by the available screen width. Settings now hides
+  both landscape and portrait tab navigation so the bar cannot cover the form.
+
+- Native iPhone landscape tabs now place each icon beside its label. The regular
+  portrait tab bar retains stacked icons/labels. iPad's panel switcher stays at
+  the top in a dedicated row, with the list clipped below it to prevent overlap
+  during scrolling or pull-down search.
+
+- Made the shared iPhone/iPad ambient motion easier to see with slightly quicker
+  drift, more distinct soft color pools, and a little more moving-light contrast.
+  Reduce Motion and inactive-scene pausing remain supported at the same frame rate.
+
+- Added Center alongside Left/Right for the iPhone landscape tab bar, preserving
+  existing position preferences. Station, search-result, and song-history rows
+  on iPhone now use a translucent system material over the ambient background.
+
+- iPhone/iPad save a playback checkpoint when leaving the active scene without
+  pausing background audio. Launch restoration honors saved playing/paused
+  intent; expired cached streams resume the same station with a fresh playlist.
+
+- Kept the iPhone/iPad song card and transport controls stationary during loading:
+  loading text/spinner use the existing elapsed-time row, and metadata reserves
+  consistent title/artist/album line space across loading and playback states.
+
+- Player title, settings, and iPad panel toggle now share the same fading overlay
+  as the transport controls, keeping the navigation-bar insets stable. Settings and browsing screens retain native navigation bars.
+- Replaced the custom vertical rail/sidebar preference with horizontal native
+  iPhone tabs. Portrait retains the system-managed tab bar. Landscape uses Apple's
+  standalone UITabBar at the bottom right, with a Left/Center/Right position setting.
+  Reserved control/scroll space keeps content accessible beneath the floating
+  bar. Tab selection remains shared
+  with station callbacks and native portrait navigation.
+
+- All iPhone tabs now use the same album-color ambient background, including
+  Stations and Song History. Transparent list/navigation backgrounds reveal the
+  glow, and the palette follows new songs even while browsing another tab.
+
+- iPhone now shares the iPad's uncropped full-canvas album artwork, moving
+  album-color ambient light, separated playback/rating controls, and automatic
+  or artwork-tap overlay hiding. Native bottom tabs provide Player, Stations,
+  and Song History with independent navigation. Tabs stay available when player
+  overlays hide; station selection/creation returns to Player. Removed the old
+  separate iPhone player layout and duplicate station/history player buttons.
+
+- Restricted iPad tap-to-hide to the fitted artwork. Sidebar touches, drags, and
+  list deceleration hold auto-hide until interaction ends; scroll tracking now
+  lives on the station, history, and song-detail scroll views.
+
+- iPad side panels collapse smoothly when playback overlays hide, allowing the
+  uncropped artwork to expand and center. Showing overlays restores the panel
+  only if the user previously left it open; explicitly closed panels remain
+  closed. Navigation and scroll state are retained. Collapse/expand slides from
+  the selected edge, with a shorter transition for Reduce Motion. The panel uses the same
+  regular glass treatment as the floating song information over album-color
+  ambient light. Panel taps reset auto-hide; scrolling and the keyboard hold it.
+
+- iPad playback overlays now fade after five seconds of inactivity during playback.
+  Artwork taps still toggle them. Playback and rating actions restart the
+  countdown. Auto-hide pauses while loading, paused, inactive, or using VoiceOver.
 
 ## 1.2.0 — 2026-11-13
 

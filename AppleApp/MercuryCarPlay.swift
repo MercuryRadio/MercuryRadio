@@ -5,6 +5,7 @@ import ImageIO
 import SwiftUI
 import UIKit
 import OSLog
+import Security
 
 /// One process-wide player: phone windows and CarPlay never create competing streams.
 @MainActor
@@ -22,19 +23,21 @@ final class IOSPlaybackCoordinator {
     }
     func signInWithSavedLoginIfNeeded() {
         guard !startupLogin.attempted else { return }
-        guard UIApplication.shared.isProtectedDataAvailable else {
-            if unlockObserver == nil {
-                unlockObserver = NotificationCenter.default.addObserver(
-                    forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
-                ) { [weak self] _ in
-                    Task { @MainActor in self?.signInWithSavedLoginIfNeeded() }
-                }
+        // The general protected-data flag is false while locked, even when our
+        // AfterFirstUnlock Keychain item is readable. Ask Keychain directly.
+        if unlockObserver == nil {
+            unlockObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in self?.signInWithSavedLoginIfNeeded() }
             }
-            return
         }
-        if let unlockObserver { NotificationCenter.default.removeObserver(unlockObserver); self.unlockObserver = nil }
         startupLogin.attemptIfNeeded(connected: player.connected, isLoggingIn: player.isLoggingIn) { login in
             player.signIn(email: login.email, password: login.password, remember: true)
+        }
+        if startupLogin.attempted, let unlockObserver {
+            NotificationCenter.default.removeObserver(unlockObserver)
+            self.unlockObserver = nil
         }
     }
 }
@@ -43,12 +46,24 @@ final class IOSPlaybackCoordinator {
 /// failure, cancellation, or explicit sign-out must not start another request.
 @MainActor final class IOSStartupLogin {
     private(set) var attempted = false
-    func attemptIfNeeded(connected: Bool, isLoggingIn: Bool, protectedDataAvailable: Bool = true,
-                         readLogin: @MainActor () -> PandoraCredentials.Login? = PandoraCredentials.read,
+    func attemptIfNeeded(connected: Bool, isLoggingIn: Bool,
+                         readLogin: @MainActor () throws -> PandoraCredentials.Login? = PandoraCredentials.readForStartup,
                          signIn: @MainActor (PandoraCredentials.Login) -> Void) {
-        guard !attempted, protectedDataAvailable else { return }
+        guard !attempted else { return }
+        guard !connected, !isLoggingIn else { attempted = true; return }
+        let savedLogin: PandoraCredentials.Login?
+        do { savedLogin = try readLogin() }
+        catch {
+            // Before first unlock (or for a legacy WhenUnlocked item), retry
+            // once protected data is available. Do not mistake this for sign-out.
+            let error = error as NSError
+            if error.domain == "MercuryRadio.Keychain",
+               error.code == Int(errSecInteractionNotAllowed) || error.code == Int(errSecNotAvailable) { return }
+            attempted = true
+            return
+        }
         attempted = true
-        guard !connected, !isLoggingIn, let login = readLogin(),
+        guard let login = savedLogin,
               !login.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !login.password.isEmpty else { return }
         signIn(login)
@@ -338,7 +353,7 @@ final class MercuryCarPlaySceneDelegate: UIResponder, CPTemplateApplicationScene
     private let stationsTemplate = CPListTemplate(title: "Stations", sections: [])
     private var observation: AnyCancellable?
     private var stationState: StationState?
-    private weak var stationSortSheet: CPActionSheetTemplate?
+    private weak var stationSortList: CPListTemplate?
     private var pendingStation: String?
     private var pendingConnectionRevision: Int?
     private var pendingPlaybackRevision: Int?
@@ -395,7 +410,7 @@ final class MercuryCarPlaySceneDelegate: UIResponder, CPTemplateApplicationScene
                                   didDisconnectInterfaceController interfaceController: CPInterfaceController) {
         observation?.cancel(); observation = nil
         navigation.disconnect()
-        controller = nil; stationState = nil; ratingState = nil; stationSortSheet = nil
+        controller = nil; stationState = nil; ratingState = nil; stationSortList = nil
         stationArtwork.reset()
         stationsTemplate.updateSections([])
         stationsTemplate.leadingNavigationBarButtons = []
@@ -405,37 +420,38 @@ final class MercuryCarPlaySceneDelegate: UIResponder, CPTemplateApplicationScene
     }
 
     private func showStationSort() {
-        guard let controller, navigation.canNavigate, player.connected, controller.presentedTemplate == nil else { return }
+        guard let controller, navigation.canNavigate, player.connected,
+              controller.presentedTemplate == nil, controller.topTemplate === stationsTemplate else { return }
         let accountRevision = player.connectionRevision
-        var actions = StationOrder.allCases.map { order in
-            let title = order.title + (order == player.stationOrder ? " ✓" : "")
-            return CPAlertAction(title: title, style: .default) { [weak self, weak controller] _ in
-                guard let self, let controller, self.controller === controller else { return }
-                self.dismissStationSort(animated: true)
-                guard self.player.connected, self.player.connectionRevision == accountRevision else { return }
-                self.player.setStationOrder(order)
-                self.update()
+        let list = Self.makeStationSortList(selected: player.stationOrder) { [weak self, weak controller] order in
+            guard let self, let controller, self.controller === controller,
+                  self.navigation.canNavigate, self.player.connected,
+                  self.player.connectionRevision == accountRevision,
+                  let list = self.stationSortList, controller.topTemplate === list else { return }
+            self.player.setStationOrder(order)
+            self.performNavigation("close station sort") { completion in
+                controller.popTemplate(animated: true, completion: completion)
             }
         }
-        actions.append(CPAlertAction(title: "Cancel", style: .cancel) { [weak self, weak controller] _ in
-            guard let self, let controller, self.controller === controller else { return }
-            self.dismissStationSort(animated: true)
-        })
-        let sheet = CPActionSheetTemplate(title: "Sort Stations", message: nil, actions: actions)
-        stationSortSheet = sheet
-        performNavigation("present station sort") { completion in
-            controller.presentTemplate(sheet, animated: true, completion: completion)
+        stationSortList = list
+        performNavigation("show station sort") { completion in
+            controller.pushTemplate(list, animated: true, completion: completion)
         }
     }
 
-    private func dismissStationSort(animated: Bool) {
-        guard let sheet = stationSortSheet else { return }
-        stationSortSheet = nil
-        if let controller, controller.presentedTemplate === sheet {
-            performNavigation("dismiss station sort") { completion in
-                controller.dismissTemplate(animated: animated, completion: completion)
+    /// List templates provide scrolling on small car displays. Action sheets
+    /// can leave later options inaccessible even when all actions are supplied.
+    static func makeStationSortList(selected: StationOrder,
+                                    select: @escaping @MainActor (StationOrder) -> Void) -> CPListTemplate {
+        let items = StationOrder.allCases.map { order in
+            let item = CPListItem(text: order.title, detailText: order == selected ? "Selected" : nil)
+            item.handler = { _, completion in
+                completion()
+                select(order)
             }
+            return item
         }
+        return CPListTemplate(title: "Sort Stations", sections: [CPListSection(items: items)])
     }
 
     @discardableResult
@@ -514,7 +530,7 @@ final class MercuryCarPlaySceneDelegate: UIResponder, CPTemplateApplicationScene
             pendingStation = nil; pendingConnectionRevision = nil; pendingPlaybackRevision = nil
             if navigation.canNavigate {
                 if controller.presentedTemplate != nil {
-                    stationSortSheet = nil
+                    stationSortList = nil
                     performNavigation("dismiss signed-out modal") { controller.dismissTemplate(animated: false, completion: $0) }
                 } else if controller.templates.count > 1 {
                     performNavigation("return to signed-out root") { controller.popToRootTemplate(animated: false, completion: $0) }

@@ -13,8 +13,7 @@ struct AuthenticationView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(spacing: 6) {
-                    Image("MercuryLogo")
-                        .resizable().scaledToFit().frame(width: 64, height: 64)
+                    MercuryMark().frame(width: 64, height: 64)
                         .accessibilityHidden(true)
                     Text("Mercury Radio")
                         .font(.system(size: 24, weight: .bold))
@@ -49,9 +48,12 @@ struct AuthenticationView: View {
         .textFieldStyle(.roundedBorder)
         .onSubmit(signIn)
         .onAppear {
+            // A queued appearance callback can arrive after sign-in has already
+            // replaced this view. Do not reload credentials for an active session.
+            guard !player.connected else { return }
             let attemptStartupLogin = !panels.didAttemptStartupLogin
             panels.didAttemptStartupLogin = true
-            if !panels.loginDraftLoaded {
+            if !panels.loginDraftLoaded && panels.usesSavedCredentials {
                 if let saved = PandoraCredentials.read() {
                     panels.loginEmail = saved.email; panels.loginPassword = saved.password; panels.rememberLogin = true
                     if attemptStartupLogin && player.autoplayLastStation {

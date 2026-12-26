@@ -311,6 +311,7 @@ private struct EditStationSheet: View {
 }
 
 struct StationsPanelView: View {
+    @Environment(\.self) private var appearanceEnvironment
     @EnvironmentObject private var player: PlayerModel
     @EnvironmentObject private var panels: PandoraPanels
     @AppStorage("stationOrder") private var order = StationOrder.recentlyPlayed
@@ -320,6 +321,9 @@ struct StationsPanelView: View {
     @State private var removingStation: PandoraStation?
     @State private var isRemovingStation = false
     @State private var stationError: String?
+    // Resolve the semantic foreground before crossing the native List row host.
+    // Native row hosts can otherwise resolve their labels in a different appearance.
+    private var rowForeground: Color { Color(Color.primary.resolve(in: appearanceEnvironment)) }
     private var selectedStation: PandoraStation? { player.visibleStations.first { $0.id == selectedStationToken } }
     private var stations: [PandoraStation] {
         order.sorted(player.visibleStations.filter { panels.search.isEmpty || $0.displayName.localizedCaseInsensitiveContains(panels.search) })
@@ -336,35 +340,10 @@ struct StationsPanelView: View {
     private func playStation(_ token: String) {
         if token == player.stationToken { player.play() }
         else { player.selectStation(token: token) }
-    }
-    private var compactStationSelection: Binding<String?> {
-        Binding(get: {
-            guard let token = player.stationToken, player.visibleStations.contains(where: { $0.stationToken == token }) else { return nil }
-            return token
-        }, set: { token in
-            if let token { playStation(token) }
-        })
+        panels.showNowPlaying()
     }
     var body: some View {
-        Group {
-            if panels.compact.contains(.stations) {
-                HStack(spacing: 8) {
-                    PanelWindowButtons(panel: .stations).fixedSize()
-                    Picker("Station", selection: compactStationSelection) {
-                        if compactStationSelection.wrappedValue == nil { Text("Choose a station").tag(nil as String?) }
-                        ForEach(order.sorted(player.visibleStations)) { station in
-                            Text(station.displayName).tag(station.stationToken as String?)
-                        }
-                    }.pickerStyle(.menu).labelsHidden().controlSize(.small)
-                        .frame(maxWidth: .infinity).disabled(!player.connected || player.visibleStations.isEmpty)
-                        .help("Change station").accessibilityLabel("Change station")
-                    PanelDragHandle(panels: panels, panel: .stations, caption: "Stations window header", showsCaption: false)
-                        .frame(width: 14, height: 28)
-                    PanelOptionsMenu(panel: .stations)
-                }.font(.system(size: 11)).padding(.horizontal, 10).frame(height: 36)
-                    .background(PanelBackgroundDrag(panels: panels, panel: .stations))
-            } else { expanded }
-        }
+        expanded
         .onAppear { selectedStationToken = player.stationToken }
         .onChange(of: player.stationToken) { _, token in selectedStationToken = token }
         .onChange(of: player.visibleStations.map(\.stationToken)) { _, tokens in
@@ -403,13 +382,6 @@ struct StationsPanelView: View {
     }
     private var expanded: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                PanelWindowButtons(panel: .stations).fixedSize()
-                PanelDragHandle(panels: panels, panel: .stations, caption: "Stations window header", showsCaption: false)
-                    .frame(maxWidth: .infinity).frame(height: 28)
-                PanelOptionsMenu(panel: .stations)
-            }.padding(.horizontal, 10).frame(height: 36)
-                .overlay { ExpandedPanelTitle(title: order.title) }
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
@@ -425,10 +397,10 @@ struct StationsPanelView: View {
                     VStack(spacing: 10) {
                         Image(systemName: panels.search.isEmpty ? "radio" : "magnifyingglass").font(.largeTitle).foregroundStyle(.secondary)
                         Text(panels.search.isEmpty ? "Your stations live here" : "No matching stations").font(.headline)
-                        Text(panels.search.isEmpty ? "Create a station on Pandora, then refresh your list." : "Try another name or clear your search.")
+                        Text(panels.search.isEmpty ? "Add a station to start listening." : "Try another name or clear your search.")
                             .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         if panels.search.isEmpty {
-                            Link("Open Pandora", destination: URL(string: "https://www.pandora.com")!)
+                            Button("Add Station", systemImage: "plus") { showsAddStation = true }
                         } else { Button("Clear Search") { panels.search = "" } }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -437,13 +409,13 @@ struct StationsPanelView: View {
                             MercuryArtworkImage(url: station.artworkURL).frame(width: 42, height: 42)
                                 .clipShape(RoundedRectangle(cornerRadius: 5))
                                 .accessibilityHidden(true)
-                            Text(station.displayName).font(.system(size: 13, weight: player.stationToken == station.stationToken ? .semibold : .regular))
+                            Text(station.displayName).font(.body.weight(player.stationToken == station.stationToken ? .semibold : .regular)).foregroundStyle(rowForeground)
                                 .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                             if player.stationToken == station.stationToken {
                                 Image(systemName: "speaker.wave.2.fill").font(.system(size: 12))
-                                    .foregroundStyle(selectedStationToken == station.id ? Color.primary : MercuryTheme.accent).accessibilityLabel("Current station")
+                                    .foregroundStyle(selectedStationToken == station.id ? rowForeground : MercuryTheme.accent).accessibilityLabel("Current station")
                             }
-                        }.padding(.vertical, 1).tag(station.stationToken).listRowSeparator(.hidden)
+                        }.foregroundStyle(rowForeground).padding(.vertical, 1).tag(station.stationToken).listRowSeparator(.hidden)
                     }.listStyle(.plain).scrollContentBackground(.hidden)
                         .contextMenu(forSelectionType: String.self) { tokens in
                             if let token = tokens.first, tokens.count == 1,
@@ -485,7 +457,7 @@ struct StationsPanelView: View {
                         .help("Refresh stations")
                     StationPanelMenuButton(kind: .sort).fixedSize()
                 }.labelStyle(.iconOnly).buttonStyle(.plain).frame(height: 30)
-            }.padding(.horizontal, 16).padding(.bottom, 16)
-        }.background(PanelBackgroundDrag(panels: panels, panel: .stations))
+            }.padding(.horizontal, 12).padding(.bottom, 12)
+        }
     }
 }

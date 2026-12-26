@@ -15,6 +15,15 @@ final class AVPlayerPlayback: AudioPlayback {
     private var isPreparing = false
     private var seekStarted = false
     private var itemObservation: NSKeyValueObservation?
+    private let recovery = StreamRecovery()
+    private var streamURL: URL?
+    private var lastKnownPosition = 0.0
+    private var stableFromPosition = 0.0
+    private var lastAdvanceAt = Date()
+    #if os(iOS) || os(tvOS) || os(visionOS)
+    private var interruptionObserver: NSObjectProtocol?
+    private var interrupted = false
+    #endif
     var onProgress: ((Double, Double, Bool) -> Void)?
     var onEnd: (() -> Void)?
     var onFailure: ((String) -> Void)?
@@ -36,13 +45,46 @@ final class AVPlayerPlayback: AudioPlayback {
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
+                if self.player.rate > 0, self.elapsed > self.lastKnownPosition {
+                    self.lastKnownPosition = self.elapsed
+                    self.lastAdvanceAt = Date()
+                    if self.recovery.hasAttempts, self.elapsed >= self.stableFromPosition + 10 { self.recovery.cancel() }
+                }
                 if !self.isPreparing { self.onProgress?(self.elapsed, self.duration, self.player.rate > 0) }
+                self.checkBuffering()
             }
         }
+        player.automaticallyWaitsToMinimizeStalling = true
+        #if os(iOS) || os(tvOS) || os(visionOS)
+        interruptionObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] notification in
+            let type = (notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? NSNumber)?.uintValue
+            let options = (notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? NSNumber)?.uintValue ?? 0
+            Task { @MainActor in
+                guard let self else { return }
+                if type == AVAudioSession.InterruptionType.began.rawValue {
+                    self.interrupted = true
+                    self.recovery.cancel(); self.activation.cancel(); self.player.pause()
+                } else if type == AVAudioSession.InterruptionType.ended.rawValue {
+                    self.interrupted = false
+                    self.lastAdvanceAt = Date()
+                    if self.shouldPlay, AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) {
+                        self.play()
+                    } else {
+                        self.shouldPlay = false
+                        self.onProgress?(self.lastKnownPosition, self.duration, false)
+                    }
+                }
+            }
+        }
+        #endif
     }
 
     isolated deinit {
         activation.cancel()
+        recovery.cancel()
+        #if os(iOS) || os(tvOS) || os(visionOS)
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        #endif
         proxyLoader?.cancel()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
@@ -57,20 +99,27 @@ final class AVPlayerPlayback: AudioPlayback {
             self.player.play()
         } onFailure: { [weak self, weak item] in
             guard let self, let item, self.player.currentItem === item, self.shouldPlay else { return }
-            self.shouldPlay = false
-            self.onFailure?("Could not activate audio playback. Please try again.")
+            self.handleStreamFailure(nil, message: "Could not activate audio playback. Please try again.")
         }
     }
     func play() {
-        shouldPlay = true
-        requestPlayback()
+        recovery.cancel()
+        shouldPlay = true; lastAdvanceAt = Date()
+        if player.currentItem?.status == .failed, let streamURL {
+            load(streamURL, at: lastKnownPosition)
+        } else { requestPlayback() }
     }
     func pause() {
+        recovery.cancel()
         activation.cancel()
         shouldPlay = false; player.pause()
         if !isPreparing { onProgress?(elapsed, duration, false) }
     }
     func clear() {
+        recovery.cancel(); streamURL = nil; lastKnownPosition = 0
+        releaseItem()
+    }
+    private func releaseItem() {
         activation.cancel()
         shouldPlay = false; isPreparing = false; seekStarted = false
         player.pause()
@@ -94,6 +143,12 @@ final class AVPlayerPlayback: AudioPlayback {
     func start(_ url: URL) { start(url, at: 0) }
     func start(_ url: URL, at position: Double) {
         clear()
+        streamURL = url
+        load(url, at: position.isFinite ? max(0, position) : 0)
+    }
+    private func load(_ url: URL, at position: Double) {
+        releaseItem()
+        lastKnownPosition = position; stableFromPosition = position; lastAdvanceAt = Date()
         let item: AVPlayerItem
         let proxy = PandoraProxySettings.read(defaults)
         if defaults.bool(forKey: "proxyAudio"), proxy.mode != .system {
@@ -113,9 +168,8 @@ final class AVPlayerPlayback: AudioPlayback {
             Task { @MainActor in
                 guard let self, self.player.currentItem === item else { return }
                 if item.status == .failed {
-                    self.shouldPlay = false; self.isPreparing = false
-                    self.player.pause()
-                    self.onFailure?("The Pandora audio stream could not be played. Press Play to retry or Skip for another track.")
+                    self.handleStreamFailure(item.error,
+                        message: "The Pandora audio stream could not be played. Press Play to retry or Skip for another track.")
                 } else if item.status == .readyToPlay, self.isPreparing, !self.seekStarted {
                     self.seekStarted = true
                     self.player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
@@ -132,22 +186,105 @@ final class AVPlayerPlayback: AudioPlayback {
                 }
             }
         }
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+        endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.player.currentItem === item else { return }
                 self.onEnd?()
             }
         }
-        failureObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+        failureObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] notification in
+            let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError
             Task { @MainActor in
                 guard let self, self.player.currentItem === item else { return }
-                self.player.pause()
-                if !self.isPreparing { self.onProgress?(self.elapsed, self.duration, false) }
-                self.onFailure?("The Pandora stream was interrupted. Press Play to retry or Skip for another track.")
+                self.handleStreamFailure(error ?? item.error as NSError?,
+                    message: "The Pandora stream was interrupted. Press Play to retry or Skip for another track.")
             }
         }
         player.volume = Float(volume)
         if !isPreparing { requestPlayback() }
+    }
+
+    private func checkBuffering() {
+        guard shouldPlay, streamURL != nil else { return }
+        #if os(iOS) || os(tvOS) || os(visionOS)
+        guard !interrupted else { return }
+        #endif
+        if Date().timeIntervalSince(lastAdvanceAt) >= 20 ||
+            (recovery.hasExpired && player.timeControlStatus != .playing) {
+            handleStreamFailure(nil, message: "The Pandora connection did not recover. Press Play to retry or Skip for another track.")
+        }
+    }
+    private func handleStreamFailure(_ error: Error?, message: String) {
+        guard shouldPlay, let url = streamURL else { return }
+        #if os(iOS) || os(tvOS) || os(visionOS)
+        guard !interrupted else { return }
+        #endif
+        let resumeAt = max(lastKnownPosition, elapsed)
+        activation.cancel(); player.pause()
+        if !isPreparing { onProgress?(resumeAt, duration, false) }
+        guard StreamRecovery.isTransient(error) else { failStream(message); return }
+        recovery.schedule { [weak self] in
+            guard let self, self.shouldPlay, self.streamURL == url else { return }
+            self.load(url, at: resumeAt)
+        } exhausted: { [weak self] in self?.failStream(message) }
+    }
+    private func failStream(_ message: String) {
+        shouldPlay = false; isPreparing = false
+        activation.cancel(); player.pause()
+        onFailure?(message)
+    }
+}
+
+/// Bounded backoff for transient stream failures. Duplicate AVPlayer failure
+/// notifications coalesce; user actions invalidate even a sleeping retry.
+@MainActor
+final class StreamRecovery {
+    private let delays: [Duration]
+    private let timeout: TimeInterval
+    private let now: () -> Date
+    private var firstFailure: Date?
+    private var attempts = 0
+    private var revision = 0
+    private var exhausted = false
+    private var task: Task<Void, Never>?
+    var hasAttempts: Bool { attempts > 0 }
+    var hasExpired: Bool { firstFailure.map { now().timeIntervalSince($0) >= timeout } ?? false }
+    init(delays: [Duration] = [.seconds(2), .seconds(5), .seconds(10)], timeout: TimeInterval = 60,
+         now: @escaping () -> Date = Date.init) {
+        self.delays = delays; self.timeout = timeout; self.now = now
+    }
+    isolated deinit { task?.cancel() }
+    func cancel() {
+        revision += 1; task?.cancel(); task = nil
+        attempts = 0; firstFailure = nil; exhausted = false
+    }
+    func schedule(retry: @escaping @MainActor () -> Void, exhausted onExhausted: @escaping @MainActor () -> Void) {
+        guard task == nil, !exhausted else { return }
+        if firstFailure == nil { firstFailure = now() }
+        guard attempts < delays.count, !hasExpired else {
+            exhausted = true; onExhausted(); return
+        }
+        let delay = delays[attempts]; attempts += 1
+        let ticket = revision
+        task = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, self.revision == ticket else { return }
+            self.task = nil
+            if self.hasExpired { self.exhausted = true; onExhausted() }
+            else { retry() }
+        }
+    }
+    nonisolated static func isTransient(_ error: Error?) -> Bool {
+        guard let error = error as NSError? else { return true } // stalled/route handoff
+        if error.domain == NSURLErrorDomain {
+            return [NSURLErrorTimedOut, NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost,
+                    NSURLErrorDNSLookupFailed, NSURLErrorNetworkConnectionLost,
+                    NSURLErrorNotConnectedToInternet, NSURLErrorInternationalRoamingOff,
+                    NSURLErrorDataNotAllowed].contains(error.code)
+        }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError { return isTransient(underlying) }
+        // AVFoundation sometimes wraps a dropped connection without a URL error.
+        return error.domain == AVFoundationErrorDomain && [AVError.unknown.rawValue, AVError.failedToLoadMediaData.rawValue].contains(error.code)
     }
 }
 

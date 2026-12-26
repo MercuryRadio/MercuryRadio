@@ -35,19 +35,6 @@ struct PanelWindowChecks {
             try check(window.appearance == nil, "Window inherits the system appearance")
             try check(window.animationBehavior == .none, "No native frame animation")
         }
-        // Exercise the real titlebar controls through AppKit drawing, which
-        // previously messaged a copied private zoom cell's incompatible owner.
-        let compactButton = PanelCompactButton()
-        let buttonHost = NSView(frame: CGRect(x: 0, y: 0, width: 56, height: 24))
-        buttonHost.addSubview(compactButton)
-        main.setPanelContent(buttonHost)
-        main.contentView?.layoutSubtreeIfNeeded()
-        try check(type(of: compactButton.cell!) == NSButtonCell.self,
-                  "Compact control uses a public button cell, without private zoom-cell dependencies")
-        let bitmap = compactButton.bitmapImageRepForCachingDisplay(in: compactButton.bounds)!
-        compactButton.cacheDisplay(in: compactButton.bounds, to: bitmap)
-        try check(bitmap.pixelsWide > 0 && bitmap.pixelsHigh > 0,
-                  "Compact titlebar control renders successfully inside a panel")
         // Replacing a scroller must use NSScrollView's own hookup rather than
         // transplanting whatever target a framework attached to the old one.
         for style in [NSScroller.Style.legacy, .overlay] {

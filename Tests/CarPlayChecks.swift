@@ -1,3 +1,4 @@
+import Security
 import Foundation
 import MediaPlayer
 import UIKit
@@ -101,20 +102,39 @@ import CarPlay
         try test.check(!lifecycle.ready && lifecycle.beginOperation() == nil,
                        "Disconnect resets root readiness and pending navigation")
 
+        var selectedSort: StationOrder?
+        let sortList = MercuryCarPlaySceneDelegate.makeStationSortList(selected: .newest) { selectedSort = $0 }
+        let sortRows = sortList.sections.flatMap { $0.items }.compactMap { $0 as? CPListItem }
+        try test.check(sortRows.map(\.text) == StationOrder.allCases.map { Optional($0.title) },
+                       "CarPlay sort list exposes every sort mode in order")
+        try test.check(sortRows.filter { $0.detailText == "Selected" }.count == 1 &&
+                       sortRows[2].detailText == "Selected", "Sort list identifies the current order")
+        var sortCompleted = false
+        sortRows.last?.handler?(sortRows.last!) { sortCompleted = true }
+        try test.check(sortCompleted && selectedSort == .recentlyPlayed,
+                       "The last sort option is selectable and completes its CarPlay selection")
+
         let lockedStartup = IOSStartupLogin()
         var protectedReads = 0
         var protectedSignIns = 0
         let protectedLogin = PandoraCredentials.Login(email: "fixture@example.invalid", password: "fixture")
-        lockedStartup.attemptIfNeeded(connected: false, isLoggingIn: false, protectedDataAvailable: false,
-                                     readLogin: { protectedReads += 1; return protectedLogin }) { _ in protectedSignIns += 1 }
+        lockedStartup.attemptIfNeeded(connected: false, isLoggingIn: false,
+                                     readLogin: { throw NSError(domain: "MercuryRadio.Keychain", code: Int(errSecInteractionNotAllowed)) }) { _ in protectedSignIns += 1 }
         try test.check(!lockedStartup.attempted && protectedReads == 0 && protectedSignIns == 0,
-                       "A locked cold launch defers Keychain access without consuming startup sign-in")
+                       "An inaccessible Keychain does not consume startup sign-in before unlock")
         for _ in 0..<2 {
-            lockedStartup.attemptIfNeeded(connected: false, isLoggingIn: false, protectedDataAvailable: true,
+            lockedStartup.attemptIfNeeded(connected: false, isLoggingIn: false,
                                          readLogin: { protectedReads += 1; return protectedLogin }) { _ in protectedSignIns += 1 }
         }
         try test.check(lockedStartup.attempted && protectedReads == 1 && protectedSignIns == 1,
                        "Unlock allows one saved-login attempt shared by car and phone startup")
+
+        let lockedReadable = IOSStartupLogin()
+        var lockedSignIns = 0
+        lockedReadable.attemptIfNeeded(connected: false, isLoggingIn: false,
+                                      readLogin: { protectedLogin }) { _ in lockedSignIns += 1 }
+        try test.check(lockedReadable.attempted && lockedSignIns == 1,
+                       "An accessible saved login signs in without waiting for a protected-data notification")
 
         try test.check(MercuryCarPlaySceneDelegate.instancesRespond(to: NSSelectorFromString("templateApplicationScene:didConnectInterfaceController:")), "CarPlay connect callback is exposed to the Objective-C scene runtime")
         try test.check(MercuryCarPlaySceneDelegate.instancesRespond(to: NSSelectorFromString("templateApplicationScene:didDisconnectInterfaceController:")), "CarPlay disconnect callback is exposed to the Objective-C scene runtime")
@@ -137,7 +157,13 @@ import CarPlay
         let defaults = UserDefaults(suiteName: suite)!
         defaults.set(false, forKey: "autoplayLastStation")
         defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(0.0, forKey: "pandoraVolume") // prior in-app mute must not silence native system volume
         let player = PlayerModel(session: session, audio: audio, defaults: defaults)
+        try test.check(player.volume == 1 && audio.volume == 1,
+                       "iPhone/iPad ignores an old per-player mute and leaves the hardware/system volume in control")
+        player.setVolume(0)
+        try test.check(player.volume == 1 && audio.volume == 1 && defaults.double(forKey: "pandoraVolume") == 0,
+                       "iOS keeps player gain at unity without rewriting legacy volume preferences")
         let savedLogin = PandoraCredentials.Login(email: "fixture@example.invalid", password: "fixture")
         let startupLogin = IOSStartupLogin()
         var reads = 0

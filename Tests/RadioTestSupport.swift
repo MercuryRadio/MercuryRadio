@@ -17,6 +17,9 @@ final class RadioTestAPI: PandoraServing {
     var detailsRequests: [String] = []
     var delayDetails = false
     var pendingDetails: CheckedContinuation<PandoraStationDetails, Error>?
+    var trackTitle: String?
+    var trackArtist = "Artist"
+    var trackAlbum = "Album"
     var trackRating = 0
     var addedSeeds: [(String, String)] = []
     var removedSeeds: [String] = []
@@ -142,7 +145,7 @@ final class RadioTestAPI: PandoraServing {
     }
     func tracks(_ station: String) -> [PandoraTrack] {
         (1...2).map { index in
-            PandoraTrack(token: "\(station)-\(index)", title: "Song \(index)", artist: "Artist", album: "Album",
+            PandoraTrack(token: "\(station)-\(index)", title: trackTitle ?? "Song \(index)", artist: trackArtist, album: trackAlbum,
                          url: URL(string: "https://audio.example.com/\(station)/\(index).m4a")!,
                          artworkURL: trackArtworkURL, rating: trackRating, originStationToken: trackOriginStationToken)
         }

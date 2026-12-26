@@ -26,6 +26,16 @@ private final class TestHistorySync: HistorySyncing {
     var pending: CheckedContinuation<[RadioSession.PlaybackEntry], Error>?
     var delay = false
     var fail = false
+    var stationSelections: [String: SyncedStationSelection] = [:]
+    var delayStation = false
+    var pendingStation: CheckedContinuation<SyncedStationSelection?, Error>?
+    func synchronizeStation(account: String, selection: SyncedStationSelection?) async throws -> SyncedStationSelection? {
+        if delayStation { return try await withCheckedThrowingContinuation { pendingStation = $0 } }
+        if fail { throw URLError(.notConnectedToInternet) }
+        let winner = SyncedStationSelection.newest(selection, stationSelections[account])
+        stationSelections[account] = winner
+        return winner
+    }
     func synchronize(account: String, entries: [RadioSession.PlaybackEntry]) async throws -> [RadioSession.PlaybackEntry] {
         calls.append(account)
         if delay { return try await withCheckedThrowingContinuation { pending = $0 } }
@@ -193,7 +203,11 @@ struct PlayerModelChecks {
         resumeModel.selectStation(token: "two")
         try await test.wait("initial resume song", until: { resumeModel.isPlaying })
         resumeAudio.onProgress?(72, 180, true)
-        resumeSession.savePlaybackState()
+        resumeModel.checkpointPlayback()
+        try test.check(resumeModel.isPlaying && resumeAudio.canResume && resumeAudio.started.count == 1,
+                       "Saving an iOS background checkpoint leaves background playback running")
+        try test.check(resumeStore.accounts["resume-account"]?.shouldAutoplay == true,
+                       "Leaving an active iOS window saves playing intent for the next launch")
         let interruptedID = resumeModel.currentPlaybackID
         try test.check(resumeStore.accounts["resume-account"]?.position == 72, "Playback checkpoints remember the interrupted position")
         try test.check(resumeStore.accounts["resume-account"]?.queue.count == 1, "Playback checkpoints include unplayed queue entries")
@@ -212,6 +226,19 @@ struct PlayerModelChecks {
         try await test.wait("restored queue", until: { restartedAudio.started.count == 2 })
         try test.check(restartedModel.title == "Song 2" && restartedAudio.startPositions.last == 0 && restartedAPI.playlistCalls.isEmpty,
                        "A resumed song advances into its restored queue with the next song starting at zero")
+        let expiredStore = MemoryPlaybackStateStore()
+        let expiredCheckpoint = resumeStore.accounts["resume-account"]!
+        expiredStore.accounts["resume-account"] = expiredCheckpoint
+        let expiredAPI = RadioTestAPI()
+        let expiredSession = RadioSession(pandora: expiredAPI,
+            historyNow: { expiredCheckpoint.fetchedAt.addingTimeInterval(901) }, playbackStore: expiredStore)
+        let expiredAudio = TestAudio()
+        let expiredModel = PlayerModel(session: expiredSession, audio: expiredAudio, defaults: defaults)
+        expiredSession.signIn(email: "resume-account", password: "fixture")
+        try await test.wait("overnight automatic station restore", until: { expiredModel.isPlaying })
+        try test.check(expiredModel.stationToken == "two" && expiredAPI.playlistCalls == ["two"]
+                       && expiredAudio.startPositions == [0],
+                       "An iPad-style relaunch resumes the saved playing station with fresh music after cached URLs expire")
         defaults.set(false, forKey: "autoplayLastStation")
         let manualAPI = RadioTestAPI()
         let manualSession = RadioSession(pandora: manualAPI, playbackStore: resumeStore)
@@ -276,6 +303,9 @@ struct PlayerModelChecks {
                        "The shutdown pause preserves playing intent for the next launch")
         manualModel.play()
         manualModel.pause()
+        manualModel.checkpointPlayback()
+        try test.check(!manualModel.isPlaying && resumeStore.accounts["resume-account"]?.shouldAutoplay == false,
+                       "Backgrounding after an explicit Pause keeps playback stopped for the next launch")
         try test.check(resumeStore.accounts["resume-account"]?.shouldAutoplay == false,
                        "An explicit Pause immediately saves stopped playback intent")
         manualModel.prepareForTermination()
@@ -333,6 +363,15 @@ struct PlayerModelChecks {
         let syncDefaults = UserDefaults(suiteName: suite + ".sync")!
         defer { syncDefaults.removePersistentDomain(forName: suite + ".sync") }
         syncDefaults.set(false, forKey: "autoplayLastStation")
+        #if !MERCURY_CLOUD
+        syncDefaults.set(true, forKey: "syncSongHistoryWithICloud")
+        let localModel = PlayerModel(session: RadioSession(pandora: RadioTestAPI()), audio: TestAudio(), defaults: syncDefaults)
+        localModel.setHistorySyncEnabled(true)
+        try test.check(!localModel.historySyncAvailable && !localModel.historySyncEnabled,
+                       "A local build ignores an earlier iCloud opt-in")
+        try test.check(syncDefaults.bool(forKey: "syncSongHistoryWithICloud"), "Local builds preserve the provisioned app's preference")
+        syncDefaults.removeObject(forKey: "syncSongHistoryWithICloud")
+        #endif
         let syncModel = PlayerModel(session: syncSession, audio: syncAudio, defaults: syncDefaults, historySync: syncService)
         syncSession.signIn(email: "sync-one", password: "fixture")
         try await test.wait("sync fixture login", until: { syncModel.connected })
@@ -409,6 +448,93 @@ struct PlayerModelChecks {
         let legacyData = try JSONEncoder().encode(remoteEntry)
         try test.check(try JSONDecoder().decode(RadioSession.PlaybackEntry.self, from: legacyData).updatedAt == nil,
                        "Existing history without feedback timestamps still decodes")
+        // Two independent device checkpoints share metadata-only listening state.
+        let stationCloud = TestHistorySync()
+        let phoneDefaults = UserDefaults(suiteName: suite + ".phone-station")!
+        let tabletDefaults = UserDefaults(suiteName: suite + ".tablet-station")!
+        defer {
+            phoneDefaults.removePersistentDomain(forName: suite + ".phone-station")
+            tabletDefaults.removePersistentDomain(forName: suite + ".tablet-station")
+        }
+        phoneDefaults.set(true, forKey: "syncSongHistoryWithICloud")
+        tabletDefaults.set(true, forKey: "syncSongHistoryWithICloud")
+        let phoneStore = MemoryPlaybackStateStore()
+        let phoneSession = RadioSession(pandora: RadioTestAPI(), playbackStore: phoneStore)
+        let phoneAudio = TestAudio()
+        let phone = PlayerModel(session: phoneSession, audio: phoneAudio, defaults: phoneDefaults, historySync: stationCloud)
+        phoneSession.signIn(email: "handoff", password: "fixture")
+        try await test.wait("phone station login", until: { phone.connected })
+        phone.selectStation(token: "one")
+        try await test.wait("phone station uploaded", until: { stationCloud.stationSelections["handoff"]?.stationToken == "one" && !phone.isSyncingHistory })
+        let phoneCheckpoint = phoneStore.accounts["handoff"]!
+        let tabletSession = RadioSession(pandora: RadioTestAPI())
+        let tablet = PlayerModel(session: tabletSession, audio: TestAudio(), defaults: tabletDefaults, historySync: stationCloud)
+        tabletSession.signIn(email: "handoff", password: "fixture")
+        try await test.wait("tablet restores phone station", until: { tablet.stationToken == "one" && tablet.isPlaying })
+        tablet.selectStation(token: "two")
+        try await test.wait("tablet station uploaded", until: { stationCloud.stationSelections["handoff"]?.stationToken == "two" && !tablet.isSyncingHistory })
+        let returningAPI = RadioTestAPI()
+        let returningSession = RadioSession(pandora: returningAPI, playbackStore: phoneStore)
+        let returningAudio = TestAudio()
+        let returningPhone = PlayerModel(session: returningSession, audio: returningAudio, defaults: phoneDefaults, historySync: stationCloud)
+        returningSession.signIn(email: "handoff", password: "fixture")
+        try await test.wait("phone restores tablet station", until: { returningPhone.stationToken == "two" && returningPhone.isPlaying })
+        try test.check(returningAPI.playlistCalls == ["two"] && returningAudio.startPositions == [0],
+                       "Newer tablet station wins over the phone checkpoint and fetches its own fresh playlist")
+        let futurePause = SyncedStationSelection(stationToken: "two", selectedAt: Date().addingTimeInterval(10), shouldAutoplay: false)
+        stationCloud.stationSelections["handoff"] = futurePause
+        phone.syncHistoryNow()
+        try await test.wait("active phone imports latest metadata", until: { !phone.isSyncingHistory })
+        try test.check(phone.stationToken == "one" && phone.isPlaying,
+                       "Background station sync never interrupts a station already playing")
+        let pausedStore = MemoryPlaybackStateStore(); pausedStore.accounts["handoff"] = phoneCheckpoint
+        let pausedCloudSession = RadioSession(pandora: RadioTestAPI(), playbackStore: pausedStore)
+        let pausedCloudAudio = TestAudio()
+        let pausedCloudPhone = PlayerModel(session: pausedCloudSession, audio: pausedCloudAudio, defaults: phoneDefaults, historySync: stationCloud)
+        pausedCloudSession.signIn(email: "handoff", password: "fixture")
+        try await test.wait("cloud paused station restored", until: { pausedCloudPhone.stationToken == "two" })
+        try test.check(!pausedCloudPhone.isPlaying && pausedCloudAudio.started.isEmpty,
+                       "A paused cloud station is selected without starting audio")
+        let manualCloud = TestHistorySync(); manualCloud.delayStation = true
+        let manualCloudSession = RadioSession(pandora: RadioTestAPI())
+        let manualCloudPhone = PlayerModel(session: manualCloudSession, audio: TestAudio(), defaults: phoneDefaults, historySync: manualCloud)
+        manualCloudSession.signIn(email: "handoff", password: "fixture")
+        try await test.wait("delayed station startup", until: { manualCloud.pendingStation != nil })
+        manualCloudPhone.selectStation(token: "one")
+        let lateStationReply = manualCloud.pendingStation!; manualCloud.pendingStation = nil; manualCloud.delayStation = false
+        lateStationReply.resume(returning: futurePause)
+        try await test.wait("manual station remains selected", until: { manualCloudPhone.isPlaying && !manualCloudPhone.isSyncingHistory })
+        try test.check(manualCloudPhone.stationToken == "one", "A manual selection beats a late cloud startup reply")
+        let slowCloud = TestHistorySync(); slowCloud.delayStation = true
+        let slowStore = MemoryPlaybackStateStore(); slowStore.accounts["handoff"] = phoneCheckpoint
+        let slowSession = RadioSession(pandora: RadioTestAPI(), playbackStore: slowStore)
+        let slowPhone = PlayerModel(session: slowSession, audio: TestAudio(), defaults: tabletDefaults,
+                                   historySync: slowCloud, startupSyncTimeout: .milliseconds(350))
+        slowSession.signIn(email: "handoff", password: "fixture")
+        try await test.wait("slow cloud local fallback", until: { slowPhone.isPlaying })
+        // A cached cloud choice is allowed as an offline fallback; it must not
+        // subsequently be replaced by a late server reply during active playback.
+        let fallbackStation = slowPhone.stationToken
+        let slowReply = slowCloud.pendingStation!; slowCloud.pendingStation = nil; slowCloud.delayStation = false
+        slowReply.resume(returning: futurePause)
+        try await test.wait("late slow reply imported", until: { !slowPhone.isSyncingHistory })
+        try test.check(slowPhone.stationToken == fallbackStation && slowPhone.isPlaying,
+                       "Cloud startup times out and late replies cannot switch the fallback playback")
+        let unknownSelection = SyncedStationSelection(stationToken: "deleted", selectedAt: Date().addingTimeInterval(20), shouldAutoplay: true)
+        let unknownStore = MemoryPlaybackStateStore(); unknownStore.accounts["handoff"] = phoneCheckpoint
+        let unknownSession = RadioSession(pandora: RadioTestAPI(), playbackStore: unknownStore)
+        let unknownModel = PlayerModel(session: unknownSession, audio: TestAudio(), defaults: defaults)
+        defaults.set(false, forKey: "autoplayLastStation")
+        unknownSession.signIn(email: "handoff", password: "fixture")
+        try await test.wait("missing station login", until: { unknownModel.connected })
+        unknownSession.restoreLastStation(stationToken: unknownSelection.stationToken)
+        try test.check(unknownModel.stationToken == "one", "A missing cloud station falls back to the device checkpoint")
+        defaults.set(true, forKey: "autoplayLastStation")
+        let serializedStation = String(data: try JSONEncoder().encode(futurePause), encoding: .utf8)!
+        try test.check(!serializedStation.contains("url") && !serializedStation.contains("password") && !serializedStation.contains("queue"),
+                       "Synced station metadata contains no stream URL, queue, or credentials")
+        for device in [phone, tablet, returningPhone, pausedCloudPhone, manualCloudPhone, slowPhone] { device.setHistorySyncEnabled(false) }
+
         print("Passed \(test.count) player adapter checks (fake audio and temporary history files; no network, windows, or Keychain)")
     }
 }

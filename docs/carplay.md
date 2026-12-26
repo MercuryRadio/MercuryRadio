@@ -42,7 +42,7 @@ song. The shared service's account/cancellation protections remain in force.
 ## Entitlement and signing
 
 CarPlay audio access is an Apple-managed capability. Apple approval has now
-been reported for this app. Both Debug and Release iOS builds use
+been reported for this app. The public checkout leaves managed entitlements off. Provisioned builds can select
 `AppleApp/CarPlay.entitlements` through `MERCURY_IOS_ENTITLEMENTS`, including
 `com.apple.developer.carplay-audio` and the existing iCloud history container.
 The Mac retains its own entitlements.
@@ -134,15 +134,14 @@ changes, sign-out/account changes, hidden rows, and disconnects cannot apply a
 late cover to the wrong row. Refresh retries failed covers. No artwork is stored
 in song history or uploaded to iCloud.
 
-## Station sort popup
+## Station sorting
 
-The station list's Sort button presents `CPActionSheetTemplate` modally instead
-of pushing another list onto the navigation stack. All five existing sort modes
-are preserved; the current mode is marked with a checkmark. A selection updates
-the shared phone/CarPlay order and dismisses the sheet, while Cancel dismisses
-without changing preferences. Only one modal is presented at a time. Sign-out
-closes the sort sheet, and account-revision checks reject stale selections.
-CarPlay controls the popup's appearance and sizing for the vehicle display.
+The station list's Sort button pushes a native `CPListTemplate` containing all five
+sort modes. Unlike the previous action-sheet popup, this list supports scrolling
+on smaller vehicle displays. The active mode is marked Selected. Choosing a mode
+applies it and returns to Stations; the standard Back button cancels. Navigation
+is serialized, and account-revision checks reject stale selections.
+
 
 ## Cold-launch navigation
 
@@ -159,3 +158,11 @@ logged without an automatic retry loop. Connection/operation tickets ignore
 late replies after disconnect or reconnection. An already-rooted signed-out
 scene does not request a redundant pop. Physical-car cold-launch validation is
 still required; fixture checks cannot create a real CPInterfaceController.
+
+## Now Playing information
+
+CarPlay shows standard title, artist, album, and artwork metadata with the two
+rating buttons. There is no separate information button. Full song details,
+lyrics, and artist biographies are available from the circled information button
+on iPhone/iPad or Song Info on Mac. Apple's CarPlay Developer Guide prohibits
+song lyrics on the CarPlay screen.

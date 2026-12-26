@@ -1,14 +1,14 @@
-# Optional iCloud song-history sync
+# Optional iCloud listening-activity sync
 
 ## User behavior
 
-Sync is **off by default on each device**. The preference is a local UserDefaults
+The public checkout uses local history. [Enable CloudKit at build time](release-1.3.0.md#optional-capabilities) to expose the sync controls. Sync is **off by default on each device**. The preference is a local UserDefaults
 value, never an iCloud preference. Turning it on on one device cannot opt in
-another device. Mac: Settings → General → Song History. iPhone: player gear menu
-→ Settings → Song History. Enable it on both devices, using the same Apple and
+another device. Mac: Settings → General → Listening Activity. iPhone: player gear menu
+→ Settings → Listening Activity. Enable it on both devices, using the same Apple and
 Pandora accounts.
 
-Local history loads immediately and remains the playback source of truth.
+Local history loads immediately. Audio queues and playback positions stay local.
 Opting in merges existing local and iCloud history; it also uploads existing
 local entries. Requests are coalesced on login and local history changes, run
 when the app becomes active, and retry every five minutes while the process is
@@ -58,7 +58,7 @@ resources and signing profiles must also authorize the container:
    iCloud with CloudKit and create/select
    `iCloud.app.mercuryradio.MercuryRadio`. Associate the app identifier with that
    same container for both Mac and iOS. Let Xcode regenerate compatible profiles.
-2. Keep the Mac sandbox/network entitlements. iOS builds now use
+2. Keep the Mac sandbox/network entitlements. Provisioned iOS builds can use
    `AppleApp/CarPlay.entitlements` after CarPlay approval; it includes the same
    CloudKit entries. `AppleApp/Cloud.entitlements` is retained as a cloud-only
    alternative if needed.
@@ -98,3 +98,36 @@ Two-device release check (requires the developer setup above):
    history still work and settings report that syncing is unavailable.
 
 Live iCloud and these two-device checks have not been performed in this session.
+
+## Last-station restoration
+
+The same per-device opt-in also exchanges the selected station token, an activity
+timestamp, a tie-breaking change UUID, and explicit playing/paused intent. The
+existing `syncSongHistoryWithICloud` preference key is preserved. A locally cached
+selection is stored under a hashed Pandora account key; existing history-only
+builds need updating on both devices to publish this additional state.
+
+A separate private `LastStation-<account hash>` zone contains one `selection`
+record. It reuses the already deployed `HistoryEntry` type and Bytes `payload`
+field, with a station-selection payload in this distinct zone. Older clients'
+history pruning cannot touch it, and no new CloudKit schema fields are required.
+Newest activity timestamp wins, with change UUID breaking ties deterministically.
+Optimistic versions prevent a concurrent write from overwriting an unseen update.
+Device clocks should be accurate. Recording a station choice, starting playback,
+or explicitly pausing updates the selection; background checkpoints and shutdown
+pauses do not falsely claim a newer choice. Sync is still subject to iOS background
+suspension and network availability; force-quitting cannot guarantee an upload.
+
+At sign-in, autoplay-enabled clients wait for the station exchange before restoring
+playback, with a five-second bound. A different station fetches a fresh playlist;
+a matching station can use its valid local checkpoint. Cloud paused intent keeps
+audio stopped. Missing/deleted stations fall back to the local checkpoint. Disabled
+autoplay makes no automatic station selection. Manual playback actions, account
+changes, and opt-out invalidate pending startup restoration. Later cloud replies
+may update the cached choice but never switch an active player's station.
+Station sync failure does not prevent history sync or local playback.
+
+The fake-cloud player checks cover phone A → tablet B → phone restoring B,
+fresh playlists, paused state, active playback, manual choices during a request,
+slow/offline fallback, invalid station tokens, and metadata-only payloads. Real
+Apple CloudKit propagation and physical two-device handoff still need checking.

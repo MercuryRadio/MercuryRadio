@@ -1,19 +1,18 @@
 import SwiftUI
 
-/// System appearance controls and keyboard shortcut reference for the Mac app.
+/// Mac settings organized by task, with a separate shortcut reference.
 struct AppearanceSettingsView: View {
     @EnvironmentObject private var panels: PandoraPanels
     @EnvironmentObject private var player: PlayerModel
-    @EnvironmentObject private var presence: AppPresence
     @AppStorage("autoplayLastStation") private var autoplayLastStation = true
-    @AppStorage("showSongInfoOnFirstStation") private var showSongInfoOnFirstStation = false
     var body: some View {
         TabView {
             general.tabItem { Label("General", systemImage: "gearshape") }
             PlaybackFeatureSettings().tabItem { Label("Playback", systemImage: "play.circle") }
-            IntegrationFeatureSettings().tabItem { Label("Integrations", systemImage: "puzzlepiece.extension") }
+            MacAppearanceSettings().tabItem { Label("Appearance", systemImage: "paintpalette") }
             AdvancedFeatureSettings().tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
-        }.frame(width: 540, height: 570)
+            MacKeyboardShortcutsSettings().tabItem { Label("Shortcuts", systemImage: "keyboard") }
+        }.frame(width: 680, height: 570)
     }
     private var general: some View {
         Form {
@@ -30,40 +29,22 @@ struct AppearanceSettingsView: View {
                 Text("Show Pandora’s mix of your stations in the station list. Hiding it won’t stop current playback.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Song History") {
-                Toggle("Sync song history with iCloud", isOn: Binding(
-                    get: { player.historySyncEnabled }, set: player.setHistorySyncEnabled))
-                Text("Off by default. Enable on each device to combine up to 500 songs played in MercuryRadio, using the same iCloud and Pandora accounts. Turning this off keeps your local history and leaves existing iCloud history in place.")
-                    .font(.caption).foregroundStyle(.secondary)
-                if player.historySyncEnabled {
-                    Text(player.historySyncStatus).font(.caption).foregroundStyle(.secondary)
-                    Button("Sync Now", action: player.syncHistoryNow)
-                        .disabled(!player.connected || player.isSyncingHistory)
+            if player.historySyncAvailable {
+                Section("Listening Activity") {
+                    Toggle("Sync listening activity with iCloud", isOn: Binding(
+                        get: { player.historySyncEnabled }, set: player.setHistorySyncEnabled))
+                    Text("Off by default. Enable on each device to share the last station, playing/paused intent, and up to 500 history entries, using the same iCloud and Pandora accounts. Turning this off keeps your local history and leaves existing iCloud activity in place.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if player.historySyncEnabled {
+                        Text(player.historySyncStatus).font(.caption).foregroundStyle(.secondary)
+                        Button("Sync Now", action: player.syncHistoryNow)
+                            .disabled(!player.connected || player.isSyncingHistory)
+                    }
                 }
             }
             Section("Windows") {
-                Button("Reset Window Layout", action: panels.resetWindowLayout)
-                    .help("Center the player, open Stations beside it, close Song Info, and reset window sizes and compact states.")
-                Toggle("Show Song Info with first station", isOn: $showSongInfoOnFirstStation)
-                    .help("Automatically open Song Info when you choose the first station in a listening session.")
-            }
-            Section("Appearance") {
-                Picker("Show Mercury Radio in", selection: $presence.mode) {
-                    ForEach(AppPresence.Mode.allCases) { Text($0.title).tag($0) }
-                }
-                MercurySystemSettingsButton()
-                Text("In System Settings, choose Appearance to adjust Liquid Glass.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Keyboard Shortcuts") {
-                LabeledContent("Play / pause", value: "Space")
-                LabeledContent("Skip song", value: "⌘→")
-                LabeledContent("Like / dislike", value: "⇧⌘L / ⇧⌘D")
-                LabeledContent("Tired of song", value: "⇧⌘T")
-                LabeledContent("Volume up / down", value: "⌘↑ / ⌘↓")
-                LabeledContent("Mute / unmute", value: "⇧⌘M")
-                LabeledContent("Show Player / Stations", value: "⌘1 / ⌘2")
-                LabeledContent("Compact Player / Stations", value: "⇧⌘1 / ⇧⌘2")
+                Button("Reset Window Position and Sidebar", action: panels.resetWindowLayout)
+                    .help("Center the main window and Mini Player, return to artwork, and show the Stations sidebar.")
             }
         }.formStyle(.grouped)
     }
